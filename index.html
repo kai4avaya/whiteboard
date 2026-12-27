@@ -393,6 +393,9 @@
       <button id="btn-export-json" title="Download JSON" class="desktop-only px-2.5 py-1.5 rounded-full text-xs font-mono-sys font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
         JSON
       </button>
+      <button id="btn-export-mermaid" title="Export as Mermaid" class="desktop-only px-2.5 py-1.5 rounded-full text-xs font-mono-sys font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
+        Mermaid
+      </button>
       <button id="btn-help" title="Keyboard & Touch Shortcuts (?)" class="desktop-only p-1.5 rounded-full text-xs font-mono-sys font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer w-7 h-7 flex items-center justify-center">
         ?
       </button>
@@ -597,14 +600,16 @@
         <button id="btn-new-board" class="flex-1 py-2 px-3 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 active:scale-[0.99] transition cursor-pointer">
           + New Board
         </button>
-        <button id="btn-import-json" class="py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 active:scale-[0.99] transition cursor-pointer">
-          Import JSON
+        <button id="btn-import-json" title="Whiteboard .json or .excalidraw" class="py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 active:scale-[0.99] transition cursor-pointer">
+          Import file
         </button>
-        <input id="file-import-json" type="file" accept=".json,application/json" class="hidden" />
+        <input id="file-import-json" type="file" class="hidden" />
       </div>
       <div class="flex items-center gap-2">
-        <button id="btn-drawer-svg" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">Export SVG</button>
-        <button id="btn-drawer-json" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">Export JSON</button>
+        <span class="text-xs text-slate-500">Export</span>
+        <button id="btn-drawer-svg" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">SVG</button>
+        <button id="btn-drawer-json" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">JSON</button>
+        <button id="btn-drawer-mermaid" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">Mermaid</button>
       </div>
       <button class="js-install w-full py-2 px-3 bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 cursor-pointer" hidden>Install app</button>
       <p id="install-help" class="text-xs text-slate-600 leading-relaxed" hidden></p>
@@ -631,9 +636,24 @@
     </div>
   </aside>
 
+  <!-- Mermaid export -->
+  <dialog id="mermaid-dialog" class="wb-dialog" aria-labelledby="mermaid-title">
+    <div class="p-5 space-y-3 text-sm text-slate-600">
+      <h3 id="mermaid-title" class="text-sm font-semibold text-slate-900">Mermaid flowchart</h3>
+      <p>Paste it into GitHub, Notion, Obsidian or mermaid.live. Mermaid chooses its own layout, so positions are not kept.</p>
+      <p id="mermaid-note" hidden></p>
+      <textarea id="mermaid-code" readonly rows="12" wrap="off" spellcheck="false" aria-label="Mermaid code" class="share-input font-mono-sys"></textarea>
+      <div class="flex gap-2">
+        <button id="mermaid-copy" class="share-primary">Copy</button>
+        <button id="mermaid-download" class="share-secondary">Download</button>
+        <button id="mermaid-close" class="share-secondary">Close</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Live collaboration -->
   <div id="peer-cursors"></div>
-  <dialog id="share-dialog" aria-labelledby="share-title">
+  <dialog id="share-dialog" class="wb-dialog" aria-labelledby="share-title">
     <div class="p-5 space-y-4 text-sm text-slate-600">
       <div class="flex items-center justify-between">
         <h3 id="share-title" class="text-sm font-semibold text-slate-900">Share this board</h3>
@@ -655,6 +675,7 @@
           <input id="share-name" maxlength="24" autocomplete="nickname" class="share-input mt-1" />
         </label>
         <ul id="share-people" class="space-y-1"></ul>
+        <button id="agents-pause" class="share-secondary" hidden></button>
         <p class="text-xs">New people can only load the board while someone who has it is online.</p>
         <button id="share-stop" class="share-secondary">Leave live session</button>
       </div>
@@ -3538,12 +3559,23 @@
         reader.onload = () => {
           try {
             const parsed = JSON.parse(String(reader.result));
-            window.wb.loadState(parsed);
+            if (window.wbConvert && window.wbConvert.isExcalidraw(parsed)) {
+              const { nodes, edges, skipped } = window.wbConvert.fromExcalidraw(parsed);
+              if (nodes.length + edges.length === 0) {
+                showToast('Nothing to import in that Excalidraw file');
+                return;
+              }
+              window.wb.loadState({ name: file.name.replace(/\.(excalidraw|json)$/i, ''), nodes, edges });
+              fitOrResetView();
+              showToast(skipped ? `Imported from Excalidraw. ${skipped} drawing${skipped === 1 ? '' : 's'} not supported` : 'Imported from Excalidraw');
+            } else {
+              window.wb.loadState(parsed);
+              showToast('Imported JSON board');
+            }
             renderBoardsList();
             closeDrawer();
-            showToast('Imported JSON board');
           } catch (err) {
-            showToast('Invalid JSON file');
+            showToast('Not a whiteboard or Excalidraw file');
           }
         };
         reader.readAsText(file);
@@ -3582,6 +3614,40 @@
 
       window.addEventListener('resize', () => {
         updateFloatingHeader();
+      });
+
+      // Mermaid export
+      const mermaidDialog = document.getElementById('mermaid-dialog');
+      const mermaidCode = document.getElementById('mermaid-code');
+      function openMermaid() {
+        finishEditing(true);
+        if (state.nodes.length === 0) {
+          showToast('Add some shapes first');
+          return;
+        }
+        const { code, skipped } = window.wbConvert.toMermaid(state);
+        mermaidCode.value = code;
+        const note = document.getElementById('mermaid-note');
+        note.hidden = !skipped;
+        note.textContent = `${skipped} line${skipped === 1 ? '' : 's'} left out: Mermaid needs both ends connected to separate items.`;
+        mermaidDialog.showModal();
+      }
+      document.getElementById('btn-export-mermaid').addEventListener('click', openMermaid);
+      document.getElementById('btn-drawer-mermaid').addEventListener('click', openMermaid);
+      document.getElementById('mermaid-close').addEventListener('click', () => mermaidDialog.close());
+      mermaidDialog.addEventListener('click', (e) => { if (e.target === mermaidDialog) mermaidDialog.close(); });
+      document.getElementById('mermaid-download').addEventListener('click', () => {
+        triggerDownload(`${safeSlug(state.name)}.mmd`, mermaidCode.value, 'text/plain;charset=utf-8');
+      });
+      document.getElementById('mermaid-copy').addEventListener('click', async (e) => {
+        const button = e.currentTarget;
+        try {
+          await navigator.clipboard.writeText(mermaidCode.value);
+          button.textContent = 'Copied';
+          setTimeout(() => { button.textContent = 'Copy'; }, 1800);
+        } catch {
+          mermaidCode.select(); // clipboard blocked: leave it ready to copy by hand
+        }
       });
 
       document.getElementById('btn-drawer-svg').addEventListener('click', () => window.wb.downloadSVG());
@@ -3665,6 +3731,7 @@
         },
         exportSVG: () => exportSVG(),
         exportJSON: () => exportJSON(),
+        exportMermaid: () => window.wbConvert.toMermaid(state).code,
         downloadSVG: () => {
           triggerDownload(`${safeSlug(state.name)}.svg`, exportSVG(), 'image/svg+xml;charset=utf-8');
         },
@@ -3734,6 +3801,7 @@
     })();
   </script>
   <script src="pwa.js"></script>
+  <script src="convert.js" defer></script>
   <script src="collab.js" defer></script>
 </body>
 </html>

@@ -2,18 +2,17 @@
 // Built into ../collab.js (see README). Talks to the app through window.wbHost.
 import * as Y from 'yjs';
 import { joinRoom } from 'trystero';
+import { APP_ID, num, str, color, refId, cleanNode, cleanEdge, parseRoom } from './model.js';
 
 const host = window.wbHost;
 const $ = id => document.getElementById(id);
 
-const APP_ID = 'kai4avaya.github.io/whiteboard';
 const LOCAL = 'local';
 const REMOTE = 'remote';
 const PUSH_MS = 50;
 const CURSOR_MS = 50;
 const RESYNC_MS = 15000;
 const MAX_COPY_BYTES = 5_000_000;
-const NODE_TYPES = ['box', 'diamond', 'ellipse', 'text'];
 const PEER_COLORS = ['#2563EB', '#059669', '#B45309', '#E11D48', '#7C3AED', '#0E7490', '#BE185D', '#4D7C0F'];
 const ANIMALS = ['Otter', 'Heron', 'Lynx', 'Raven', 'Badger', 'Gecko', 'Marten', 'Ibis'];
 
@@ -47,41 +46,6 @@ async function readAll(stream, limit) {
 }
 const pipe = (bytes, transform, limit = Infinity) => readAll(new Blob([bytes]).stream().pipeThrough(transform), limit);
 
-// ---------------------------------------------------------------- validation
-// Everything from a link or another person passes through here before it is drawn.
-const num = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e7;
-const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
-const color = v => (/^#[0-9a-f]{6}$/i.test(v) ? v : '#1E293B');
-const point = p => (p && num(p.x) && num(p.y) ? { x: p.x, y: p.y } : null);
-const refId = v => (typeof v === 'string' && v ? v : null);
-
-function cleanNode(id, n) {
-  if (!n || !NODE_TYPES.includes(n.type) || !num(n.x) || !num(n.y)) return null;
-  const out = { id, type: n.type, x: n.x, y: n.y, text: str(n.text, 20000), color: color(n.color) };
-  if (n.type !== 'text' || (num(n.w) && num(n.h))) {
-    out.w = num(n.w) && n.w > 0 ? n.w : 160;
-    out.h = num(n.h) && n.h > 0 ? n.h : 74;
-    out.dashed = !!n.dashed;
-  }
-  return out;
-}
-
-function cleanEdge(id, e) {
-  if (!e) return null;
-  return {
-    id,
-    fromId: refId(e.fromId),
-    toId: refId(e.toId),
-    fromPt: point(e.fromPt) || { x: 0, y: 0 },
-    toPt: point(e.toPt) || { x: 100, y: 0 },
-    label: str(e.label, 2000),
-    color: color(e.color),
-    dashed: !!e.dashed,
-    bidirectional: !!e.bidirectional,
-    arrowEnd: e.arrowEnd !== false,
-  };
-}
-
 // ---------------------------------------------------------------- identity
 const me = {
   name: localStorage.getItem('syswb_name') || `${pick(ANIMALS)} ${Math.floor(Math.random() * 90 + 10)}`,
@@ -100,7 +64,7 @@ function createSession({ room: roomId, key, doc: saved }) {
   const last = { nodes: new Map(), edges: new Map() };
   let lastName = host.board().name;
 
-  const peers = new Map(); // peerId -> { name, color, x, y, el }
+  const peers = new Map(); // peerId -> { name, color, x, y, el, agents: Map(name -> same) or null }
   let room = null;
   let send = null;
   let closed = false;
@@ -110,6 +74,7 @@ function createSession({ room: roomId, key, doc: saved }) {
   let cursorTimer = null;
   let cursor = null;
   let problem = '';
+  let agentsWerePaused = false;
 
   const fields = item => Object.fromEntries(Object.entries(item).filter(([k, v]) => k !== 'id' && v !== undefined).map(([k, v]) => [k, JSON.stringify(v)]));
 
@@ -183,6 +148,10 @@ function createSession({ room: roomId, key, doc: saved }) {
     next.name = str(meta.get('name'), 200);
     if (next.name) lastName = next.name;
     host.applyRemote(next);
+    if (agentsWerePaused !== api.agentsPaused()) {
+      agentsWerePaused = api.agentsPaused();
+      renderShare();
+    }
   }
 
   if (saved) Y.applyUpdate(doc, saved, REMOTE);
@@ -224,8 +193,10 @@ function createSession({ room: roomId, key, doc: saved }) {
       const update = joined.makeAction('update');
       const vector = joined.makeAction('vector');
       const presence = joined.makeAction('presence');
+      const agents = joined.makeAction('agents');
       send = {
         update: (data, target) => update.send(data, target && { target }),
+        undoAgent: (name, target) => agents.send({ undo: name }, { target }),
         vector: target => vector.send(Y.encodeStateVector(doc), target && { target }),
         presence: target => presence.send({ name: me.name, color: me.color, x: cursor ? cursor.x : null, y: cursor ? cursor.y : null }, target && { target }),
       };
@@ -250,10 +221,25 @@ function createSession({ room: roomId, key, doc: saved }) {
       presence.onMessage((data, { peerId }) => {
         const peer = peers.get(peerId);
         if (room !== joined || !peer || !data) return;
-        const isNew = peer.name !== str(data.name, 24) || peer.color !== color(data.color);
-        Object.assign(peer, { name: str(data.name, 24), color: color(data.color), x: num(data.x) ? data.x : null, y: num(data.y) ? data.y : null });
-        drawCursor(peer);
-        if (isNew) renderShare();
+        const before = roster(peer);
+        place(peer, data);
+        // The MCP server is one peer that speaks for several AI agents
+        if (Array.isArray(data.agents)) {
+          const old = peer.agents || new Map();
+          peer.agents = new Map();
+          for (const a of data.agents.slice(0, 32)) {
+            const name = a && str(a.name, 32);
+            if (!name || peer.agents.has(name)) continue;
+            const agent = old.get(name) || { el: null };
+            old.delete(name);
+            peer.agents.set(name, agent);
+            place(agent, a);
+            agent.name = name;
+          }
+          old.forEach(removeCursor);
+        }
+        marks(peer).forEach(m => drawCursor(m));
+        if (roster(peer) !== before) renderShare();
       });
       joined.onPeerJoin(({ peerId }) => {
         if (room !== joined) return;
@@ -266,7 +252,7 @@ function createSession({ room: roomId, key, doc: saved }) {
       joined.onPeerLeave(({ peerId }) => {
         if (room !== joined) return;
         const peer = peers.get(peerId);
-        if (peer && peer.el) peer.el.remove();
+        if (peer) [peer, ...marks(peer)].forEach(removeCursor);
         peers.delete(peerId);
         renderShare();
       });
@@ -286,11 +272,19 @@ function createSession({ room: roomId, key, doc: saved }) {
   }
 
   function clearPeers() {
-    peers.forEach(p => p.el && p.el.remove());
+    peers.forEach(p => [p, ...marks(p)].forEach(removeCursor));
     peers.clear();
   }
 
   // ------------------------------------------------------------ cursors
+  const marks = peer => (peer.agents ? [...peer.agents.values()] : [peer]);
+  const roster = peer => JSON.stringify(marks(peer).map(m => [m.name, m.color]));
+  const removeCursor = mark => {
+    if (mark.el) mark.el.remove();
+    mark.el = null;
+  };
+  const place = (mark, data) => Object.assign(mark, { name: str(data.name, 24), color: color(data.color), x: num(data.x) ? data.x : null, y: num(data.y) ? data.y : null });
+
   function drawCursor(peer, jump) {
     if (peer.x === null || peer.y === null) {
       if (peer.el) peer.el.hidden = true;
@@ -329,8 +323,12 @@ function createSession({ room: roomId, key, doc: saved }) {
     peers,
     connect,
     show,
+    others: () => [...peers].flatMap(([peerId, peer]) => marks(peer).map(m => ({ name: m.name, color: m.color, peerId, agent: !!peer.agents }))),
+    undoAgent: (name, peerId) => { if (send) attempt(send.undoAgent(name, peerId)); },
+    agentsPaused: () => meta.get('agentsPaused') === true,
+    pauseAgents: paused => meta.set('agentsPaused', paused),
     status: () => problem || (peers.size
-      ? `Live with ${peers.size} other ${peers.size === 1 ? 'person' : 'people'}.`
+      ? `Live with ${api.others().length} other${api.others().length === 1 ? '' : 's'}.`
       : !maps.nodes.size && !meta.size && !host.board().nodes.length ? 'Looking for someone who has this board open. It appears here as soon as they are online.'
       : 'Waiting for others. Send them the link and keep this board open.'),
     setCursor(point) {
@@ -358,7 +356,7 @@ function createSession({ room: roomId, key, doc: saved }) {
     },
     canUndo: () => undoManager.canUndo(),
     canRedo: () => undoManager.canRedo(),
-    viewportChanged: () => peers.forEach(p => drawCursor(p, true)),
+    viewportChanged: () => peers.forEach(p => marks(p).forEach(m => drawCursor(m, true))),
     snapshot() {
       push();
       return { room: roomId, key, doc: Y.encodeStateAsUpdate(doc) };
@@ -406,7 +404,7 @@ async function openLink() {
   history.replaceState(null, '', location.pathname + location.search);
 
   if (kind === 'room') {
-    const [, room, key] = /^([\w-]{16,64})\.([\w-]{16,64})$/.exec(value) || [];
+    const { room, key } = parseRoom(value) || {};
     if (!room) {
       host.showToast('That live link is incomplete');
       return false;
@@ -455,20 +453,30 @@ function renderShare() {
   const live = !!session;
   $('btn-share').classList.toggle('live', live);
   $('share-badge').hidden = !live;
-  $('share-badge').textContent = live ? session.peers.size + 1 : '';
+  $('share-badge').textContent = live ? session.others().length + 1 : '';
   $('share-off').hidden = live;
   $('share-on').hidden = !live;
   if (!live) return;
   $('share-status').textContent = session.status();
   $('share-link').value = session.link();
   if (document.activeElement !== $('share-name')) $('share-name').value = me.name;
-  $('share-people').replaceChildren(...[{ name: `${me.name} (you)`, color: me.color }, ...session.peers.values()].map(p => {
+  const others = session.others();
+  $('share-people').replaceChildren(...[{ name: `${me.name} (you)`, color: me.color }, ...others].map(p => {
     const li = document.createElement('li');
     const dot = document.createElement('i');
     dot.style.background = p.color;
-    li.append(dot, p.name || 'Guest');
+    li.append(dot, `${p.name || 'Guest'}${p.agent ? ' (AI agent)' : ''}`);
+    if (p.agent) {
+      const undo = document.createElement('button');
+      undo.textContent = 'Undo all its edits';
+      undo.addEventListener('click', () => session.undoAgent(p.name, p.peerId));
+      li.append(undo);
+    }
     return li;
   }));
+  const paused = session.agentsPaused();
+  $('agents-pause').hidden = !paused && !others.some(p => p.agent);
+  $('agents-pause').textContent = paused ? 'Let AI agents edit again' : 'Pause AI agents';
 }
 
 async function shareUrl(button, url) {
@@ -501,6 +509,10 @@ dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close();
 $('share-start').addEventListener('click', () => openSession({ room: randomToken(16), key: randomToken(24) }));
 $('share-stop').addEventListener('click', () => {
   host.setSession(null);
+  renderShare();
+});
+$('agents-pause').addEventListener('click', () => {
+  session.pauseAgents(!session.agentsPaused());
   renderShare();
 });
 $('share-copy').addEventListener('click', e => shareUrl(e.currentTarget, session.link()));

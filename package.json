@@ -1,10 +1,24 @@
 {
-  "name": "whiteboard",
+  "name": "whiteboard-mcp",
+  "version": "1.0.0",
   "private": true,
   "license": "UNLICENSED",
+  "type": "module",
+  "bin": { "whiteboard-mcp": "mcp/whiteboard-mcp.mjs" },
+  "files": ["mcp", "THIRD_PARTY_LICENSES.txt"],
+  "engines": { "node": ">=22" },
   "scripts": {
-    "build": "esbuild src/collab.js --bundle --minify --format=iife --target=es2022 --outfile=collab.js"
+    "build": "npm run build:app && npm run build:convert && npm run build:mcp",
+    "build:app": "esbuild src/collab.js --bundle --minify --format=iife --target=es2022 --outfile=collab.js",
+    "build:convert": "esbuild src/convert.js --bundle --minify --format=iife --global-name=wbConvert --target=es2022 --outfile=convert.js",
+    "build:mcp": "esbuild src/mcp/server.js --bundle --minify-syntax --minify-whitespace --platform=node --format=esm --target=node22 --outfile=mcp/whiteboard-mcp.mjs \"--banner:js=#!/usr/bin/env node\nimport{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);\""
   },
-  "dependencies": { "trystero": "0.27.0", "yjs": "13.6.33" },
-  "devDependencies": { "esbuild": "0.28.2" }
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "esbuild": "0.28.2",
+    "trystero": "0.27.0",
+    "werift": "0.29.4",
+    "yjs": "13.6.33",
+    "zod": "4.6.7"
+  }
 }
