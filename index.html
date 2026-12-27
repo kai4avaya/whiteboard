@@ -617,6 +617,7 @@
       <div class="grid grid-cols-1 gap-1 leading-snug">
         <div class="only-touch"><span class="font-medium text-slate-800">Drag empty:</span> Pan · <span class="font-medium text-slate-800">Hold + drag:</span> Box-select</div>
         <div><span class="font-medium text-slate-800">Double-tap canvas:</span> Type text</div>
+        <div><span class="font-medium text-slate-800">Double-tap shape:</span> Middle edits its label, elsewhere adds text there</div>
         <div><span class="font-medium text-slate-800">Tap + connector dot:</span> Add a linked item of the same kind</div>
         <div><span class="font-medium text-slate-800">Drag + connector dot:</span> Connect, or drop to add one there</div>
         <div><span class="font-medium text-slate-800">Tap arrow:</span> Color, ↔ double arrow, dashed</div>
@@ -1090,6 +1091,19 @@
         }
         if (!isFinite(minX)) return null;
         return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+      }
+
+      // Is this point on a shape's label, or in the middle area where its label goes?
+      function isOnLabel(node, pt) {
+        const min = (coarsePointer.matches ? 20 : 12) / state.viewport.scale;
+        let halfW = Math.max(min, node.w * 0.25);
+        let halfH = Math.max(min, node.h * 0.22);
+        if (node.text) {
+          const label = measureTextBox(node.text, 13.5, 'JetBrains Mono, ui-monospace, monospace');
+          halfW = Math.max(halfW, label.w / 2);
+          halfH = Math.max(halfH, node.text.split('\n').length * 9 + 4);
+        }
+        return Math.abs(pt.x - node.x - node.w / 2) <= halfW && Math.abs(pt.y - node.y - node.h / 2) <= halfH;
       }
 
       function hitTestNode(wx, wy, pad = 12) {
@@ -2098,8 +2112,21 @@
         // --- 1 FINGER / MOUSE ---
         if (count === 1) {
           const target = e.target;
-          const action = target.dataset ? target.dataset.action : null;
+          let action = target.dataset ? target.dataset.action : null;
           const worldPt = screenToWorld(e.clientX, e.clientY);
+          const now = Date.now();
+          const isDoubleTap = (now - lastTap.time < 320) && (Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30);
+
+          // The first tap makes handles appear; a second tap inside the shape is still meant for the shape
+          let handleNode = null;
+          if ((action === 'connector' || action === 'resize') && isDoubleTap && lastTap.targetKey === `node:${target.dataset.id}`) {
+            const n = getNodeById(target.dataset.id);
+            const b = n && getNodeBounds(n);
+            if (b && rectsIntersect(b, { x: worldPt.x, y: worldPt.y, w: 0, h: 0 })) {
+              handleNode = n;
+              action = null;
+            }
+          }
 
           // Middle-mouse button OR Spacebar -> temporary pan from any tool
           if (e.button === 1 || spacePressed) {
@@ -2167,18 +2194,24 @@
 
           // Hit test existing node or edge
           const groupEl = target.closest ? target.closest('g[data-id]') : null;
-          const hitId = groupEl ? groupEl.dataset.id : null;
-          const hitKind = groupEl ? groupEl.dataset.kind : null;
+          const hitId = handleNode ? handleNode.id : groupEl ? groupEl.dataset.id : null;
+          const hitKind = handleNode ? 'node' : groupEl ? groupEl.dataset.kind : null;
           const hitKey = hitId ? `${hitKind}:${hitId}` : null;
-
-          const now = Date.now();
-          const isDoubleTap = (now - lastTap.time < 320) && (Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30);
 
           if (hitId && hitKind && activeTool !== 'hand') {
             if (isDoubleTap && lastTap.targetKey === hitKey) {
               lastTap = { time: 0, x: 0, y: 0, targetKey: null };
               gestureMode = 'idle';
-              startEditing(hitKind, hitId);
+              const shape = hitKind === 'node' ? getNodeById(hitId) : null;
+              if (shape && shape.type !== 'text' && !isOnLabel(shape, worldPt)) {
+                // Away from the middle: place a text item here, kept inside the shape's border
+                const size = measureTextBox('Text');
+                const tx = Math.max(shape.x, worldPt.x - 9);
+                const ty = Math.max(shape.y, Math.min(shape.y + shape.h - size.h, worldPt.y - 14));
+                startEditing('node', addText(tx, ty, '', { color: shape.color }).id);
+              } else {
+                startEditing(hitKind, hitId);
+              }
               return;
             }
             lastTap = { time: now, x: e.clientX, y: e.clientY, targetKey: hitKey };
