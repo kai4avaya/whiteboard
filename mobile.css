@@ -1,0 +1,59 @@
+@font-face { font-family: 'Inter'; font-weight: 400 600; font-display: swap; src: url(fonts/inter.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400 500; font-display: swap; src: url(fonts/jetbrains-mono.woff2) format('woff2'); }
+
+[hidden] { display: none !important; }
+.only-touch { display: none; }
+
+/* Notches, rounded corners and home indicators */
+#top-left { top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); }
+#top-right { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
+#zoom-pill { bottom: calc(12px + env(safe-area-inset-bottom)); right: calc(12px + env(safe-area-inset-right)); }
+#gesture-hud { top: calc(68px + env(safe-area-inset-top)); }
+#toast { bottom: calc(72px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); }
+#drawer-panel {
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#drawer-panel:not(.open) { box-shadow: none; }
+#boards-list { flex: 1 0 auto; min-height: 120px; }
+#drawer-panel button { min-height: 32px; }
+
+@media (pointer: coarse) {
+  .only-touch { display: revert; }
+  .only-mouse { display: none; }
+  #top-left button, #top-right button { min-height: 44px; }
+  #top-right button { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  #top-right > div { padding: 0 4px; }
+  #zoom-pill button { min-height: 40px; }
+  #drawer-panel button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  /* 16px stops iOS zooming the page on focus */
+  #input-board-title { font-size: 16px; }
+  .tool-btn { height: 44px; width: 44px; }
+  .tool-key { display: none; }
+
+  /* Selection toolbar: colours on one row, actions on the next */
+  #floating-header { flex-wrap: wrap; justify-content: center; width: max-content; max-width: min(300px, calc(100vw - 16px)); border-radius: 20px; row-gap: 4px; }
+  #floating-header > .desktop-only { display: none; }
+  #color-swatches { flex: 1 0 100%; justify-content: center; gap: 10px; }
+  .swatch-btn { width: 32px; height: 32px; }
+  .hdr-btn { width: 40px; height: 40px; }
+}
+
+@media (pointer: coarse), (max-width: 639px) {
+  #zoom-pill { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  #toast { bottom: calc(124px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 639px) {
+  .desktop-only { display: none !important; }
+  #btn-open-drawer { max-width: calc(100vw - 184px); }
+  /* All nine tools fit without scrolling */
+  #tool-dock { width: calc(100vw - 16px); max-width: 460px; }
+  .tool-btn { flex: 1 1 0; min-width: 0; width: auto; height: 44px; }
+}
+
+@media (hover: none) {
+  .tool-btn:not(.active):hover { background-color: transparent; color: #475569; }
+  .hdr-btn:not(.active):hover { background-color: transparent; color: #64748B; }
+}
