@@ -617,8 +617,8 @@
       <div class="grid grid-cols-1 gap-1 leading-snug">
         <div class="only-touch"><span class="font-medium text-slate-800">Drag empty:</span> Pan · <span class="font-medium text-slate-800">Hold + drag:</span> Box-select</div>
         <div><span class="font-medium text-slate-800">Double-tap canvas:</span> Type text</div>
-        <div><span class="font-medium text-slate-800">Tap + connector dot:</span> Auto-spawn &amp; link box</div>
-        <div><span class="font-medium text-slate-800">Drag + connector dot:</span> Connect to node or spawn</div>
+        <div><span class="font-medium text-slate-800">Tap + connector dot:</span> Add a linked item of the same kind</div>
+        <div><span class="font-medium text-slate-800">Drag + connector dot:</span> Connect, or drop to add one there</div>
         <div><span class="font-medium text-slate-800">Tap arrow:</span> Color, ↔ double arrow, dashed</div>
         <div><span class="font-medium text-slate-800">Double-tap arrow:</span> Type label on line</div>
         <div><span class="font-medium text-slate-800">Double-tap &amp; drag empty:</span> Zoom in / out</div>
@@ -1714,6 +1714,11 @@
           inlineEditor.style.padding = `${4.4 * scale - 1}px 0 0 ${9 * scale - 1}px`;
           inlineEditor.style.width = `${m.w * scale + 2}px`;
           inlineEditor.style.height = `${m.h * scale}px`;
+          const node = editing && getNodeById(editing.id);
+          if (node) {
+            const grown = (m.w - getNodeBounds(node).w) * editing.growAnchor;
+            inlineEditor.style.left = `${worldToScreen(node.x - grown, node.y).x}px`;
+          }
           return;
         }
         const charW = (editing && editing.kind === 'edge' ? 8.2 : 9.4) * scale;
@@ -1722,11 +1727,12 @@
         inlineEditor.style.height = `${inlineEditor.scrollHeight}px`;
       }
 
-      function startEditing(kind, id) {
+      // growAnchor: which edge of a text node stays put as it widens (0 left, 0.5 centre, 1 right)
+      function startEditing(kind, id, growAnchor = 0) {
         const item = kind === 'node' ? getNodeById(id) : getEdgeById(id);
         if (!item) return;
 
-        editing = { kind, id };
+        editing = { kind, id, growAnchor };
         setSingleSelection(kind, id);
         render();
 
@@ -1792,9 +1798,17 @@
       }
       if (window.visualViewport) window.visualViewport.addEventListener('resize', keepEditorVisible);
 
+      function dropEmptyText(id) {
+        state.nodes = state.nodes.filter(n => n.id !== id);
+        state.edges = state.edges.filter(e => e.fromId !== id && e.toId !== id);
+        selectedNodes.delete(id);
+        pruneSelection();
+        scheduleSave();
+      }
+
       function finishEditing(commit = true) {
         if (!editing) return;
-        const { kind, id } = editing;
+        const { kind, id, growAnchor } = editing;
         const rawVal = inlineEditor.value;
         const trimmed = rawVal.trim();
 
@@ -1807,11 +1821,12 @@
             const node = getNodeById(id);
             if (node) {
               if (node.type === 'text' && !trimmed) {
-                state.nodes = state.nodes.filter(n => n.id !== id);
-                selectedNodes.delete(id);
+                dropEmptyText(id);
               } else if (node.text !== rawVal) {
                 pushHistory();
+                const oldW = getNodeBounds(node).w;
                 node.text = rawVal;
+                if (node.type === 'text') node.x -= (getNodeBounds(node).w - oldW) * growAnchor;
               }
             }
           } else if (kind === 'edge') {
@@ -1825,8 +1840,7 @@
         } else if (kind === 'node') {
           const node = getNodeById(id);
           if (node && node.type === 'text' && !(node.text || '').trim()) {
-            state.nodes = state.nodes.filter(n => n.id !== id);
-            selectedNodes.delete(id);
+            dropEmptyText(id);
           }
         }
 
@@ -2530,7 +2544,7 @@
             if (!moved) {
               const res = spawnConnected(fromId, dir);
               if (res && res.node) {
-                startEditing('node', res.node.id);
+                startEditing('node', res.node.id, dir === 'left' ? 1 : dir === 'right' ? 0 : 0.5);
                 return;
               }
             } else if (previewEdge) {
@@ -2540,15 +2554,15 @@
               } else {
                 const dropPt = previewEdge.toPt;
                 const src = getNodeById(fromId);
-                const newBox = addBox(
-                  dropPt.x - DEFAULT_BOX_W / 2,
-                  dropPt.y - DEFAULT_BOX_H / 2,
-                  '',
-                  { color: src ? src.color : DEFAULT_COLOR }
-                );
-                connect(fromId, newBox.id, { color: src ? src.color : DEFAULT_COLOR });
+                const type = src ? src.type : 'box';
+                const color = src ? src.color : DEFAULT_COLOR;
+                const size = newNodeSize(type);
+                const x = dropPt.x - size.w / 2;
+                const y = dropPt.y - size.h / 2;
+                const created = type === 'text' ? addText(x, y, '', { color }) : addShape(type, x, y, '', { color });
+                connect(fromId, created.id, { color });
                 previewEdge = null;
-                startEditing('node', newBox.id);
+                startEditing('node', created.id, 0.5);
                 return;
               }
             }
@@ -2894,12 +2908,17 @@
         });
       }
 
+      function newNodeSize(type, opts = {}) {
+        if (type === 'text') return measureTextBox(opts.text || 'Text');
+        return { w: opts.w || DEFAULT_BOX_W, h: opts.h || (type === 'diamond' ? 104 : DEFAULT_BOX_H) };
+      }
+
       function spawnConnected(fromId, dir = 'right', opts = {}) {
         const src = getNodeById(fromId);
         if (!src) return null;
         const sb = getNodeBounds(src);
-        const w = opts.w || DEFAULT_BOX_W;
-        const h = opts.h || DEFAULT_BOX_H;
+        const type = opts.type || src.type;
+        const { w, h } = newNodeSize(type, opts);
 
         let nx = sb.x + sb.w + SPAWN_GAP;
         let ny = sb.y + sb.h / 2 - h / 2;
@@ -2917,16 +2936,14 @@
         pushHistory();
         const color = opts.color || src.color || DEFAULT_COLOR;
         const newNode = {
-          id: generateId('box'),
-          type: opts.type || 'box',
+          id: generateId(type),
+          type,
           x: nx,
           y: ny,
-          w,
-          h,
           text: opts.text || '',
           color,
-          dashed: !!opts.dashed,
         };
+        if (type !== 'text') Object.assign(newNode, { w, h, dashed: !!opts.dashed });
         const newEdge = {
           id: generateId('edge'),
           fromId: src.id,
