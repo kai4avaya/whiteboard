@@ -328,7 +328,8 @@ export class Board {
     const down = direction === 'down';
     const rects = nodes.filter(n => !gone.has(n.id)).map(n => ({ id: n.id, ...boundsOf(n) }));
     rects.push(...created.filter(n => n.fixed));
-    arrange(created.filter(n => !n.fixed), links, rects, { down });
+    const drawn = edges.filter(e => !gone.has(e.id)).map(e => ({ from: e.fromId, to: e.toId, label: e.label }));
+    arrange(created.filter(n => !n.fixed), links, rects, { down, existing: drawn });
 
     const moved = [];
     if (tidy.length) {
@@ -336,8 +337,7 @@ export class Board {
       const everything = [...rects.filter(r => !created.includes(r)), ...created.map(({ id, x, y, w, h }) => ({ id, x, y, w, h }))];
       moved.push(...everything.filter(r => ids.has(r.id)));
       const origin = { x: Math.min(...moved.map(r => r.x)), y: Math.min(...moved.map(r => r.y)) };
-      const old = edges.filter(e => !gone.has(e.id)).map(e => ({ from: e.fromId, to: e.toId, label: e.label }));
-      arrange(moved, [...old, ...links], everything.filter(r => !ids.has(r.id)), { down, origin });
+      arrange(moved, [...drawn, ...links], everything.filter(r => !ids.has(r.id)), { down, origin });
     }
 
     agent.undo.stopCapturing();
@@ -393,7 +393,10 @@ export class Board {
     }, agent.origin));
 
     const spot = moved[0] || created[created.length - 1] || known.get(update[0]?.id) || known.get(connect[0]?.to);
-    if (Number.isFinite(spot?.x)) Object.assign(agent, { x: spot.x + 12, y: spot.y + 12 });
+    if (Number.isFinite(spot?.x)) {
+      const at = spot.w ? spot : boundsOf(spot);
+      Object.assign(agent, { x: at.x + at.w - 6, y: at.y + at.h - 2 }); // the name hangs below the corner, clear of the text
+    }
     this.presenceChanged();
     const line = this.lines().all;
     return [

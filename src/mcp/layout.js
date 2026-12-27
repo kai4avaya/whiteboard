@@ -109,36 +109,104 @@ function layered(items, links, down) {
   }
 }
 
-/** Position `items` next to whatever they link to, without covering `others` (rects with ids). */
-export function arrange(items, links, others, { down = false, origin = null } = {}) {
+const middle = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+/** Does the straight line between two points pass through this rect? */
+function crosses(p, q, r) {
+  let from = 0;
+  let to = 1;
+  for (const [start, delta, low, high] of [[p.x, q.x - p.x, r.x - 6, r.x + r.w + 6], [p.y, q.y - p.y, r.y - 6, r.y + r.h + 6]]) {
+    if (Math.abs(delta) < 1e-6) {
+      if (start < low || start > high) return false;
+      continue;
+    }
+    const [a, b] = [(low - start) / delta, (high - start) / delta].sort((m, n) => m - n);
+    from = Math.max(from, a);
+    to = Math.min(to, b);
+    if (from > to) return false;
+  }
+  return true;
+}
+
+function groups(items, links) {
+  const group = new Map(items.map(i => [i.id, [i]]));
+  for (const l of links) {
+    const [a, b] = [group.get(l.from), group.get(l.to)];
+    if (!a || !b || a === b) continue;
+    a.push(...b);
+    b.forEach(i => group.set(i.id, a));
+  }
+  return [...new Set(group.values())];
+}
+
+/**
+ * Position `items` without covering `others` (rects with ids). Each connected group goes to the
+ * nearest free spot beside what it links to, preferring spots where no arrow crosses a shape.
+ * `existing` links are only looked at, so that new shapes do not land on old arrows.
+ */
+export function arrange(items, links, others, { down = false, origin = null, existing = [] } = {}) {
   if (!items.length) return;
-  layered(items, links, down);
-  const box = extent(items);
-  const ids = new Set(items.map(i => i.id));
-  const linked = new Set(links.flatMap(l => (ids.has(l.from) ? [l.to] : ids.has(l.to) ? [l.from] : [])));
-  const anchors = others.filter(o => linked.has(o.id));
-  const move = (dx, dy) => items.forEach(i => { i.x += dx; i.y += dy; });
+  const move = (list, dx, dy) => list.forEach(i => { i.x = Math.round(i.x + dx); i.y = Math.round(i.y + dy); });
+  const placed = [...others];
 
-  if (origin) move(origin.x - box.x, origin.y - box.y);
-  else if (anchors.length) {
-    const a = extent(anchors);
-    if (down) move((a.x + a.right) / 2 - (box.x + box.right) / 2, a.bottom + 90 - box.y);
-    else move(a.right + 110 - box.x, (a.y + a.bottom) / 2 - (box.y + box.bottom) / 2);
-  } else if (others.length) {
-    const a = extent(others);
-    move(a.x - box.x, a.bottom + 100 - box.y);
-  } else move(100 - box.x, 120 - box.y);
+  const place = list => {
+    layered(list, links, down);
+    const box = extent(list);
+    const [w, h] = [box.right - box.x, box.bottom - box.y];
+    const ids = new Set(list.map(i => i.id));
+    const at = new Map(placed.map(o => [o.id, o]));
+    const mine = links.filter(l => (ids.has(l.from) && at.has(l.to)) || (ids.has(l.to) && at.has(l.from)));
+    const anchors = [...new Set(mine.map(l => at.get(ids.has(l.from) ? l.to : l.from)))];
+    const old = [...existing, ...links].filter(l => at.has(l.from) && at.has(l.to)).map(l => [middle(at.get(l.from)), middle(at.get(l.to))]);
 
-  const clash = d => items.some(i => others.some(o => {
-    const x = i.x + (down ? d : 0);
-    const y = i.y + (down ? 0 : d);
-    return x < o.x + o.w + MARGIN && x + i.w + MARGIN > o.x && y < o.y + o.h + MARGIN && y + i.h + MARGIN > o.y;
-  }));
-  let shift = 0;
-  for (let n = 1; n <= 200 && clash(shift); n++) shift = (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 30;
-  if (clash(shift)) {
-    const now = extent(items);
-    move(0, extent(others).bottom + 100 - now.y);
-  } else move(down ? shift : 0, down ? 0 : shift);
-  items.forEach(i => { i.x = Math.round(i.x); i.y = Math.round(i.y); });
+    let spots;
+    if (origin) spots = [[origin.x, origin.y, 0]];
+    else if (!placed.length) spots = [[100, 120, 0]];
+    else {
+      spots = [];
+      const all = extent(placed);
+      spots.push([all.x, all.bottom + 100, 900]);
+      for (const a of anchors) {
+        const c = middle(a);
+        for (let n = 0; n < 25; n++) {
+          const s = (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 40;
+          for (const gap of [90, 200, 320]) {
+            const cost = Math.abs(s) + gap;
+            spots.push([a.x + a.w + gap, c.y - h / 2 + s, cost + (down ? 60 : 0)]);
+            spots.push([c.x - w / 2 + s, a.y + a.h + gap, cost + (down ? 0 : 60)]);
+            spots.push([c.x - w / 2 + s, a.y - gap - h, cost + 80]);
+            spots.push([a.x - gap - w, c.y - h / 2 + s, cost + 160]);
+          }
+        }
+      }
+    }
+    let best = null;
+    for (const [x, y, base] of spots) {
+      const [dx, dy] = [x - box.x, y - box.y];
+      if (best && base >= best.cost) continue;
+      const now = list.map(i => ({ id: i.id, x: i.x + dx, y: i.y + dy, w: i.w, h: i.h }));
+      if (now.some(i => placed.some(o => i.x < o.x + o.w + MARGIN && i.x + i.w + MARGIN > o.x && i.y < o.y + o.h + MARGIN && i.y + i.h + MARGIN > o.y))) continue;
+      const where = new Map([...placed, ...now].map(r => [r.id, r]));
+      let cost = base;
+      for (const l of mine) {
+        const [p, q] = [where.get(l.from), where.get(l.to)];
+        cost += Math.hypot(middle(p).x - middle(q).x, middle(p).y - middle(q).y) / 4;
+        for (const r of where.values()) if (r !== p && r !== q && crosses(middle(p), middle(q), r)) cost += 1000;
+      }
+      for (const [p, q] of old) for (const r of now) if (crosses(p, q, r)) cost += 600;
+      if (!best || cost < best.cost) best = { dx, dy, cost };
+    }
+    if (!best) {
+      const all = extent(placed);
+      best = { dx: all.x - box.x, dy: all.bottom + 100 - box.y };
+    }
+    move(list, best.dx, best.dy);
+    placed.push(...list);
+  };
+
+  if (origin) return place(items);
+  // Groups that link to something already placed go first
+  const waiting = groups(items, links);
+  if (!placed.length && waiting.length > 1) return place(items);
+  waiting.forEach(place);
 }

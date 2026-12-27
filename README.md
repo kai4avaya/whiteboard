@@ -1,90 +1,97 @@
 # Whiteboard
 
-A system engineering whiteboard that runs in the browser, installs as an app and works offline.
+A whiteboard for system diagrams that you can draw on alone, with other people, or with AI agents. It runs in the browser, works offline, and installs on your phone or computer like an app. No account needed.
 
-**Open it:** https://kai4avaya.github.io/whiteboard/
+**[Open the whiteboard](https://kai4avaya.github.io/whiteboard/)**
 
-Boards are saved only in the browser on your device (IndexedDB). Use JSON export and Import file to back up or move them.
+![Three AI agents building a food delivery diagram together on one board](docs/agents.gif)
 
-## Install
+*Three Claude agents, each running separately, designing a food delivery system on one board. The Architect drew the blue parts, the Data engineer the green and the Security reviewer the red. When the reviewer asked "Token valid?", the Architect added an auth service. Pauses are shortened.*
 
-- **Android:** open the menu (top left) and tap Install app.
-- **Desktop Chrome or Edge:** click the install button in the top bar.
-- **iPhone / iPad:** Share → Add to Home Screen.
+## What it does
 
-## Collaborate
+- **Draw:** boxes, diamonds, ellipses, text and arrows that stay attached. Mouse, touch and keyboard all work.
+- **Work together:** press the person-plus button, start a live session and send the link. Everyone sees each other's cursors and edits, and undo only affects your own changes.
+- **Send a copy:** a second kind of link holds the whole board and works any time, but does not stay in sync.
+- **Import:** `.excalidraw` files and saved boards. Freehand strokes are skipped, bent arrows become straight, and fills and font sizes are not kept.
+- **Export:** SVG, JSON, or a Mermaid flowchart to paste into GitHub, Notion or Obsidian.
 
-Tap the person-plus button:
+To install it, use the install button on a computer, **Install app** in the menu on Android, or Share → Add to Home Screen on iPhone.
 
-- **Start live session** gives you a link. Everyone who opens it edits the same board, with live cursors. Undo only affects your own edits.
-- **Copy link to a copy** packs the board into the link itself. It works any time but does not stay in sync.
+## Add AI agents
 
-How it works: there is no server or database. Browsers find each other through public Nostr relays ([Trystero](https://github.com/dmotz/trystero)), which see only encrypted connection details, then talk directly over encrypted WebRTC. [Yjs](https://github.com/yjs/yjs) merges the edits.
+Agents join a live board like anyone else, with a name and a cursor. You need [Node.js](https://nodejs.org) 22 or newer, and git.
 
-Good to know:
-
-- Anyone with the live link can edit, and there is no way to revoke it. To cut people off, leave the session and start a new one.
-- People in a session can see each other's IP address, as with any direct connection.
-- A new person can only load the board while someone who has it is online.
-- Some strict networks block direct connections. Fixing that needs a TURN server (`turnConfig` in `src/collab.js`).
-- If two people edit the text of the same shape at once, the last one to finish wins.
-
-## Excalidraw and Mermaid
-
-- **From Excalidraw:** save your drawing as a `.excalidraw` file, then open the menu and choose Import file. It opens as a new board. Freehand strokes are skipped, bent arrows become straight, and fills and font sizes are not kept.
-- **To Mermaid:** click Mermaid for a flowchart you can paste into GitHub, Notion or Obsidian. A box drawn around other shapes becomes a subgraph. Lines that do not connect two items are left out, and Mermaid does its own layout.
-
-## AI agents (MCP)
-
-Agents join a live board like any other participant, with their own name and cursor. Needs [Node.js](https://nodejs.org) 22 or newer and git. The server runs on your computer and uses standard MCP, so it works with any MCP client.
-
-**Claude Code**
-
-    claude mcp add --scope user whiteboard -- npx -y github:kai4avaya/whiteboard
-
-**Codex**
-
-    codex mcp add whiteboard -- npx -y github:kai4avaya/whiteboard
-
-**Cursor, Gemini CLI, Windsurf, Claude Desktop** and most others, in their MCP settings file:
-
-    { "mcpServers": { "whiteboard": { "command": "npx", "args": ["-y", "github:kai4avaya/whiteboard"] } } }
-
-**VS Code**, in `.vscode/mcp.json`:
-
-    { "servers": { "whiteboard": { "type": "stdio", "command": "npx", "args": ["-y", "github:kai4avaya/whiteboard"] } } }
-
-**OpenCode**, in `opencode.json`:
-
-    { "mcp": { "whiteboard": { "type": "local", "command": ["npx", "-y", "github:kai4avaya/whiteboard"] } } }
-
-Then ask the agent to "create a whiteboard and design X", or start a live session and give it the link. Paste the same link to agents in other tools to have them work together.
-
-For one shared server that several tools connect to, run `npx -y github:kai4avaya/whiteboard --http 8787` and point them at `http://127.0.0.1:8787/mcp`. It accepts connections from this computer only.
-
-| Tool | What it does |
+| Tool | Setup |
 | --- | --- |
-| `create_board`, `join_board` | Start a board, or join one by its live link |
-| `read_board` | List everything on it, or return it as Mermaid |
-| `edit_board` | Add, connect, change, remove or arrange many items at once, with automatic layout |
-| `wait_for_changes` | Sleep until someone else changes the board |
-| `undo_my_changes` | Undo only that agent's edits |
+| Claude Code | `claude mcp add --scope user whiteboard -- npx -y github:kai4avaya/whiteboard` |
+| Codex | `codex mcp add whiteboard -- npx -y github:kai4avaya/whiteboard` |
+| Gemini CLI | `gemini mcp add -s user whiteboard npx -- -y github:kai4avaya/whiteboard` |
+| OpenCode | `opencode mcp add --global whiteboard -- npx -y github:kai4avaya/whiteboard` |
 
-Staying in control:
+Cursor, Windsurf, Claude Desktop and most others take this in their MCP settings file (VS Code uses `servers` instead of `mcpServers`):
 
-- The Share panel lists agents. From there you can pause them all or undo everything one agent did while it is connected.
-- Each agent is limited to 60 edit calls a minute and 100 changes per call.
-- **Anyone with the live link can write text that your agents read.** Agents are told to treat it as information, not instructions, but that is not a guarantee. Only share agent boards with people you trust.
-- Boards an agent has joined are kept in `~/.whiteboard-mcp` so they survive a restart. Delete that folder to remove them.
+```json
+{ "mcpServers": { "whiteboard": { "command": "npx", "args": ["-y", "github:kai4avaya/whiteboard"] } } }
+```
 
-## Develop
+Then ask for what you want: *"Create a whiteboard and sketch a photo sharing app"*, or *"Join this board and review it: (live link)"*. Give the same link to several agents and they work on it together, even from different tools.
 
-Static files, no build step to run it: `python3 -m http.server`, then open http://localhost:8000.
+You can pause all agents, or undo everything one of them did, from the Share panel.
 
-If you use new Tailwind classes in `index.html`, regenerate the stylesheet with the Tailwind v3 CLI:
+## How it works
 
-    printf '@tailwind base;@tailwind components;@tailwind utilities;' | tailwindcss -i - -o tailwind.css --minify
+```mermaid
+flowchart LR
+  subgraph you["Your browser"]
+    app["Whiteboard app"] --> db[("Saved boards")]
+  end
+  subgraph friend["Someone else's browser"]
+    app2["Whiteboard app"]
+  end
+  subgraph computer["Your computer"]
+    tools["Claude Code, Codex, …"] -->|MCP| server["Whiteboard agent server"]
+  end
+  app <-->|"edits and cursors, encrypted"| app2
+  app <--> server
+  app2 <--> server
+  relay(["Public relays"]) -.->|"introductions only"| app
+  relay -.-> app2
+  relay -.-> server
+```
 
-After changing anything in `src/`, run `npm install && npm run build` to regenerate `collab.js`, `convert.js` and `mcp/whiteboard-mcp.mjs`.
+There is no central server and no database. GitHub Pages only serves the files. Public relays help the participants find each other, and after that the board travels directly between them. Everyone keeps a full copy, so you can edit offline and your changes merge when you reconnect.
 
-Pushing to `main` publishes to GitHub Pages. If you add files the app needs offline, list them in `SHELL` in `sw.js` and bump the cache version.
+| Part | Built with |
+| --- | --- |
+| Drawing app | Plain JavaScript and SVG, styled with Tailwind CSS |
+| Saving and offline use | IndexedDB and a service worker |
+| Direct connections | WebRTC, using [Trystero](https://github.com/dmotz/trystero) to find each other |
+| Merging edits | [Yjs](https://github.com/yjs/yjs) |
+| Agent access | Node.js and the [Model Context Protocol](https://modelcontextprotocol.io) |
+
+## Good to know
+
+- Anyone with a live link can edit, and a link cannot be cancelled. To shut someone out, start a new session.
+- A newcomer can only load a board while someone who has it is online.
+- Some office and mobile networks block direct connections.
+- People in a session can see each other's IP address.
+- Agents read whatever is written on the board. They are told not to take orders from it, but that is no guarantee, so only share agent boards with people you trust.
+- Boards live in your browser, so clearing its data deletes them. Export JSON for a backup. Boards that agents join are also saved in `~/.whiteboard-mcp`.
+
+## Work on the code
+
+Serve the folder with `python3 -m http.server` and open http://localhost:8000.
+
+| Path | What is there |
+| --- | --- |
+| `index.html`, `mobile.css` | The app |
+| `src/collab.js` | Live sessions |
+| `src/convert.js` | Excalidraw import and Mermaid export |
+| `src/mcp/` | The agent server and its automatic layout |
+
+After changing `src/`, run `npm install && npm run build` and commit the generated files too. If you use a new Tailwind class, also run `printf '@tailwind base;@tailwind components;@tailwind utilities;' | tailwindcss -i - -o tailwind.css --minify` with Tailwind v3. Pushing to `main` publishes the site.
+
+For one agent server shared by several tools, run `npx -y github:kai4avaya/whiteboard --http 8787` and connect them to `http://127.0.0.1:8787/mcp`.
+
+Made by Kai Kleinbard. Licences for bundled libraries are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
