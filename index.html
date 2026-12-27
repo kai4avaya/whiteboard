@@ -3179,17 +3179,27 @@
           minY = Math.min(minY, pts.y1, pts.y2);
           maxX = Math.max(maxX, pts.x1, pts.x2);
           maxY = Math.max(maxY, pts.y1, pts.y2);
+          if (e.label) {
+            const half = measureTextBox(e.label, 12, 'JetBrains Mono, ui-monospace, monospace').w / 2;
+            const mx = (pts.x1 + pts.x2) / 2;
+            const my = (pts.y1 + pts.y2) / 2;
+            minX = Math.min(minX, mx - half);
+            maxX = Math.max(maxX, mx + half);
+            minY = Math.min(minY, my - 11);
+            maxY = Math.max(maxY, my + 11);
+          }
         }
         if (!isFinite(minX)) {
-          minX = 0; minY = 0; maxX = 800; maxY = 500;
+          minX = 0; minY = 0; maxX = 1; maxY = 1;
         }
-        const pad = 48;
+        const pad = 8; // room for outlines and arrowheads
         const vx = Math.floor(minX - pad);
         const vy = Math.floor(minY - pad);
         const vw = Math.ceil(maxX - minX + pad * 2);
         const vh = Math.ceil(maxY - minY + pad * 2);
 
-        let body = `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#FAFAFA"/>`;
+        // Only what was drawn: no background, grid or selection
+        let body = '';
 
         // Shapes (Boxes, Diamonds, Ellipses)
         for (const n of state.nodes) {
@@ -3740,6 +3750,11 @@
         exportJSON: () => exportJSON(),
         exportMermaid: () => window.wbConvert.toMermaid(state).code,
         downloadSVG: () => {
+          finishEditing(true);
+          if (state.nodes.length + state.edges.length === 0) {
+            showToast('Add some shapes first');
+            return;
+          }
           triggerDownload(`${safeSlug(state.name)}.svg`, exportSVG(), 'image/svg+xml;charset=utf-8');
         },
         downloadJSON: () => {
