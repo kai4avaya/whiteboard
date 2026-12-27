@@ -1,9 +1,9 @@
 // Network first (so a push shows up on the next load), cache when offline or slow.
 // kai4avaya.github.io is shared by other projects: only touch caches with our prefix.
 const PREFIX = 'whiteboard-';
-const CACHE = PREFIX + 'v1';
+const CACHE = PREFIX + 'v2';
 const SHELL = [
-  './', 'tailwind.css', 'mobile.css', 'pwa.js', 'manifest.webmanifest',
+  './', 'tailwind.css', 'mobile.css', 'pwa.js', 'collab.js', 'manifest.webmanifest',
   'fonts/inter.woff2', 'fonts/jetbrains-mono.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',

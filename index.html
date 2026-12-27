@@ -368,6 +368,12 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />
         </svg>
       </button>
+      <button id="btn-share" title="Share &amp; collaborate" aria-label="Share and collaborate" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <circle cx="9" cy="8" r="3.5" /><path stroke-linecap="round" d="M2.5 20a6.5 6.5 0 0113 0M18.5 8v6m3-3h-6" />
+        </svg>
+        <span id="share-badge" hidden></span>
+      </button>
       <button id="btn-undo" title="Undo (Ctrl/Cmd+Z)" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9l5-5" />
@@ -624,6 +630,40 @@
     </div>
   </aside>
 
+  <!-- Live collaboration -->
+  <div id="peer-cursors"></div>
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <div class="p-5 space-y-4 text-sm text-slate-600">
+      <div class="flex items-center justify-between">
+        <h3 id="share-title" class="text-sm font-semibold text-slate-900">Share this board</h3>
+        <button id="share-close" aria-label="Close" class="p-1.5 rounded-full text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div id="share-off" class="space-y-3">
+        <p>Edit together in real time. Devices connect directly to each other, and anyone with the link can edit.</p>
+        <button id="share-start" class="share-primary">Start live session</button>
+      </div>
+      <div id="share-on" class="space-y-3" hidden>
+        <p id="share-status" role="status"></p>
+        <div class="flex gap-2">
+          <input id="share-link" readonly aria-label="Live link" class="share-input font-mono-sys" />
+          <button id="share-copy" class="share-primary" style="width:auto">Copy link</button>
+        </div>
+        <label class="block text-xs">Your name
+          <input id="share-name" maxlength="24" autocomplete="nickname" class="share-input mt-1" />
+        </label>
+        <ul id="share-people" class="space-y-1"></ul>
+        <p class="text-xs">New people can only load the board while someone who has it is online.</p>
+        <button id="share-stop" class="share-secondary">Leave live session</button>
+      </div>
+      <div class="pt-4 border-t border-slate-200 space-y-2">
+        <p>Or send a separate copy. It works any time, but edits do not sync.</p>
+        <button id="share-snapshot" class="share-secondary">Copy link to a copy</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Toast -->
   <div id="toast" class="chrome-pill rounded-full px-4 py-2 text-xs font-medium text-slate-800"></div>
 
@@ -732,6 +772,12 @@
       let saveTimer = null;
       let toastTimer = null;
       let dbPromise = null;
+
+      // Live collaboration (collab.js). `collab` is the running session, if any;
+      // `boardCollab` is what gets saved with the board so it can rejoin later.
+      let collab = null;
+      let boardCollab = null;
+      let onBoardOpened = null;
 
       // =========================================================================
       // 4. UTILITIES & COORDINATE TRANSFORMS
@@ -861,6 +907,10 @@
       // 5. UNDO / REDO HISTORY
       // =========================================================================
       function pushHistory() {
+        if (collab) {
+          collab.checkpoint();
+          return;
+        }
         historyStack.push(JSON.stringify({ nodes: state.nodes, edges: state.edges }));
         if (historyStack.length > MAX_HISTORY) historyStack.shift();
         redoStack = [];
@@ -868,6 +918,11 @@
       }
 
       function undo() {
+        if (collab) {
+          finishEditing(false);
+          collab.undo();
+          return;
+        }
         if (historyStack.length === 0) return;
         finishEditing(false);
         redoStack.push(JSON.stringify({ nodes: state.nodes, edges: state.edges }));
@@ -881,6 +936,11 @@
       }
 
       function redo() {
+        if (collab) {
+          finishEditing(false);
+          collab.redo();
+          return;
+        }
         if (redoStack.length === 0) return;
         finishEditing(false);
         historyStack.push(JSON.stringify({ nodes: state.nodes, edges: state.edges }));
@@ -894,8 +954,8 @@
       }
 
       function updateUndoBtn() {
-        btnUndo.disabled = historyStack.length === 0;
-        btnRedo.disabled = redoStack.length === 0;
+        btnUndo.disabled = collab ? !collab.canUndo() : historyStack.length === 0;
+        btnRedo.disabled = collab ? !collab.canRedo() : redoStack.length === 0;
       }
 
       // =========================================================================
@@ -1067,6 +1127,7 @@
         dotGrid.setAttribute('y', ((y % gridStep) + gridStep) % gridStep);
 
         btnZoomReset.textContent = `${Math.round(scale * 100)}%`;
+        if (collab) collab.viewportChanged();
       }
 
       function renderConnectorsForNode(node) {
@@ -1430,6 +1491,8 @@
 
         // 7. Position Floating Header
         updateFloatingHeader();
+
+        if (collab) collab.changed();
       }
 
       // =========================================================================
@@ -2594,7 +2657,7 @@
 
       // Excalidraw-style Keyboard Shortcuts
       window.addEventListener('keydown', (e) => {
-        if (editing || document.activeElement === inputBoardTitle) return;
+        if (editing || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || document.querySelector('dialog[open]')) return;
 
         if (e.code === 'Space' && !e.repeat) {
           e.preventDefault();
@@ -3218,24 +3281,44 @@
         });
       }
 
+      function boardForSaving() {
+        const board = JSON.parse(JSON.stringify(state));
+        if (collab) boardCollab = collab.snapshot();
+        if (boardCollab) board.collab = boardCollab;
+        return board;
+      }
+
+      function flushSave() {
+        if (saveTimer) scheduleSave(true);
+      }
+
+      function endSession() {
+        if (collab) collab.close();
+        collab = null;
+        boardCollab = null;
+      }
+
       function scheduleSave(immediate = false) {
+        if (collab) collab.changed();
         state.updatedAt = Date.now();
         saveDot.classList.remove('bg-emerald-500');
         saveDot.classList.add('bg-amber-400');
         clearTimeout(saveTimer);
         saveTimer = null;
         if (immediate) {
-          saveBoardToDB(JSON.parse(JSON.stringify(state)));
+          saveBoardToDB(boardForSaving());
         } else {
           saveTimer = setTimeout(() => {
             saveTimer = null;
-            saveBoardToDB(JSON.parse(JSON.stringify(state)));
+            saveBoardToDB(boardForSaving());
           }, 260);
         }
       }
 
       function createFreshBoard(name = 'Untitled System') {
         finishEditing(true);
+        flushSave();
+        endSession();
         state = {
           id: generateId('board'),
           name,
@@ -3252,11 +3335,15 @@
         syncTitleUI();
         render();
         scheduleSave(true);
+        if (onBoardOpened) onBoardOpened();
         return state;
       }
 
       function loadBoardObject(board) {
         finishEditing(true);
+        flushSave();
+        endSession();
+        boardCollab = board.collab || null;
         state = {
           id: board.id || generateId('board'),
           name: board.name || 'Untitled System',
@@ -3273,6 +3360,7 @@
         syncTitleUI();
         render();
         localStorage.setItem(LAST_BOARD_KEY, state.id);
+        if (onBoardOpened) onBoardOpened();
       }
 
       async function renderBoardsList() {
@@ -3298,7 +3386,7 @@
           sub.className = `text-[10px] font-mono-sys mt-0.5 ${isActive ? 'text-slate-300' : 'text-slate-400'}`;
           const nCount = (b.nodes || []).length;
           const eCount = (b.edges || []).length;
-          sub.textContent = `${nCount} nodes · ${eCount} edges`;
+          sub.textContent = `${nCount} nodes · ${eCount} edges${b.collab ? ' · shared' : ''}`;
           meta.appendChild(title);
           meta.appendChild(sub);
 
@@ -3313,6 +3401,13 @@
           delBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>';
           delBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
+            if (b.id === state.id) {
+              // Nothing may save this board again once it is deleted
+              finishEditing(false);
+              endSession();
+              clearTimeout(saveTimer);
+              saveTimer = null;
+            }
             await deleteBoardFromDB(b.id);
             const remaining = await listBoardsFromDB();
             if (b.id === state.id) {
@@ -3325,6 +3420,10 @@
           row.appendChild(delBtn);
 
           row.addEventListener('click', () => {
+            if (b.id === state.id) {
+              closeDrawer(); // already open, and newer than the saved copy in this list
+              return;
+            }
             loadBoardObject(b);
             closeDrawer();
             showToast(`Loaded "${b.name || 'Untitled System'}"`);
@@ -3432,7 +3531,7 @@
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'hidden') return;
         if (editing) finishEditing(true);
-        if (saveTimer) scheduleSave(true);
+        flushSave();
       });
 
       // Text widths change once the web fonts arrive
@@ -3484,6 +3583,8 @@
             throw new Error('Invalid state: expected { nodes: [], edges: [] }');
           }
           finishEditing(false);
+          flushSave();
+          endSession();
           state = {
             id: next.id || generateId('board'),
             name: next.name || 'Imported System',
@@ -3499,6 +3600,7 @@
           syncTitleUI();
           render();
           scheduleSave(true);
+          if (onBoardOpened) onBoardOpened();
           return window.wb.getState();
         },
         exportSVG: () => exportSVG(),
@@ -3534,9 +3636,44 @@
         }
       }
 
-      init();
+      window.wbHost = {
+        ready: init(),
+        screenToWorld,
+        worldToScreen,
+        updateUndoBtn,
+        showToast,
+        flushSave,
+        createFreshBoard,
+        loadBoardObject,
+        listBoards: listBoardsFromDB,
+        board: () => state,
+        savedCollab: () => boardCollab,
+        onBoardOpened: (fn) => { onBoardOpened = fn; },
+        setSession: (session) => {
+          finishEditing(true);
+          if (!session) endSession();
+          else collab = session;
+          historyStack = [];
+          redoStack = [];
+          updateUndoBtn();
+          scheduleSave();
+        },
+        // Replace the board's contents with the merged document
+        applyRemote: ({ name, nodes, edges }) => {
+          state.nodes = nodes;
+          state.edges = edges;
+          if (name) state.name = name;
+          pruneSelection();
+          if (hoveredNodeId && !getNodeById(hoveredNodeId)) hoveredNodeId = null;
+          if (editing && !(editing.kind === 'node' ? getNodeById(editing.id) : getEdgeById(editing.id))) finishEditing(false);
+          syncTitleUI();
+          render();
+          scheduleSave();
+        },
+      };
     })();
   </script>
   <script src="pwa.js"></script>
+  <script src="collab.js" defer></script>
 </body>
 </html>
