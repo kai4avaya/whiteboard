@@ -10,7 +10,7 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 
 ## What it does
 
-- **Draw:** boxes, diamonds, ellipses, text and arrows that stay attached. Mouse, touch and keyboard all work.
+- **Draw:** boxes, diamonds, ellipses, text and arrows that stay attached. Mouse, touch and keyboard all work. On a phone, use the hand to move around and the arrow tool to drag a box around many items.
 - **Work together:** press the person-plus button, start a live session and send the link. Everyone sees each other's cursors and edits, and undo only affects your own changes.
 - **Send a copy:** a second kind of link holds the whole board and works any time, but does not stay in sync.
 - **Import:** `.excalidraw` files and saved boards. Freehand strokes are skipped, bent arrows become straight, and fills and font sizes are not kept.

@@ -41,6 +41,8 @@
 }
 
 @media (pointer: coarse), (max-width: 639px) {
+  #select-bar { bottom: calc(72px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); }
+  #select-bar button { min-height: 40px; }
   #zoom-pill { bottom: calc(72px + env(safe-area-inset-bottom)); }
   #toast { bottom: calc(124px + env(safe-area-inset-bottom)); }
 }
