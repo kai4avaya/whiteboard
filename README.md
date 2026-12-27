@@ -28,6 +28,7 @@ Agents join a live board like anyone else, with a name and a cursor. You need [N
 | Codex | `codex mcp add whiteboard -- npx -y github:kai4avaya/whiteboard` |
 | Gemini CLI | `gemini mcp add -s user whiteboard npx -- -y github:kai4avaya/whiteboard` |
 | OpenCode | `opencode mcp add --global whiteboard -- npx -y github:kai4avaya/whiteboard` |
+| Pi | `pi mcp add whiteboard -- npx -y github:kai4avaya/whiteboard` |
 
 Cursor, Windsurf, Claude Desktop and most others take this in their MCP settings file (VS Code uses `servers` instead of `mcpServers`):
 
@@ -42,22 +43,19 @@ You can pause all agents, or undo everything one of them did, from the Share pan
 ## How it works
 
 ```mermaid
-flowchart LR
-  subgraph you["Your browser"]
-    app["Whiteboard app"] --> db[("Saved boards")]
-  end
-  subgraph friend["Someone else's browser"]
-    app2["Whiteboard app"]
-  end
-  subgraph computer["Your computer"]
-    tools["Claude Code, Codex, …"] -->|MCP| server["Whiteboard agent server"]
-  end
-  app <-->|"edits and cursors, encrypted"| app2
-  app <--> server
-  app2 <--> server
-  relay(["Public relays"]) -.->|"introductions only"| app
-  relay -.-> app2
-  relay -.-> server
+flowchart TD
+  relay(["Public relays"])
+  app["Your browser<br/>whiteboard + saved boards"]
+  friend["A friend's browser<br/>whiteboard + saved boards"]
+  server["Agent server<br/>on your computer"]
+  tools["Claude Code, Codex, Pi, …"]
+  relay -.->|introduces| app
+  relay -.->|introduces| friend
+  relay -.->|introduces| server
+  app <-->|encrypted edits| friend
+  friend <-->|encrypted edits| server
+  app <-->|encrypted edits| server
+  tools -->|MCP| server
 ```
 
 There is no central server and no database. GitHub Pages only serves the files. Public relays help the participants find each other, and after that the board travels directly between them. Everyone keeps a full copy, so you can edit offline and your changes merge when you reconnect.
