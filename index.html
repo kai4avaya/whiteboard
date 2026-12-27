@@ -1423,8 +1423,9 @@
           bg.setAttribute('width', b.w);
           bg.setAttribute('height', b.h);
           bg.setAttribute('rx', '6');
-          bg.setAttribute('fill', isSelected ? getColorTint(color) : 'transparent');
-          bg.setAttribute('stroke', isSelected ? color : 'transparent');
+          // While typing, the editor draws the only outline
+          bg.setAttribute('fill', isSelected && !isEditing ? getColorTint(color) : 'transparent');
+          bg.setAttribute('stroke', isSelected && !isEditing ? color : 'transparent');
           bg.setAttribute('stroke-width', '1.2');
           bg.setAttribute('stroke-dasharray', '4 3');
           g.appendChild(bg);
@@ -1707,6 +1708,14 @@
         const lines = (inlineEditor.value || inlineEditor.placeholder || ' ').split('\n');
         const longest = Math.max(4, ...lines.map(l => l.length));
         const scale = state.viewport.scale;
+        if (inlineEditor.classList.contains('mode-text')) {
+          // Same metrics as the rendered text node, so nothing shifts on commit
+          const m = measureTextBox(inlineEditor.value || inlineEditor.placeholder);
+          inlineEditor.style.padding = `${4.4 * scale - 1}px 0 0 ${9 * scale - 1}px`;
+          inlineEditor.style.width = `${m.w * scale + 2}px`;
+          inlineEditor.style.height = `${m.h * scale}px`;
+          return;
+        }
         const charW = (editing && editing.kind === 'edge' ? 8.2 : 9.4) * scale;
         inlineEditor.style.width = `${Math.max(70, longest * charW + 26)}px`;
         inlineEditor.style.height = 'auto';
@@ -1723,6 +1732,7 @@
 
         const scale = state.viewport.scale;
         inlineEditor.className = '';
+        inlineEditor.style.padding = '';
         inlineEditor.style.display = 'block';
         inlineEditor.style.color = item.color || DEFAULT_COLOR;
 
