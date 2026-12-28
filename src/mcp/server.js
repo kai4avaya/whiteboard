@@ -63,7 +63,7 @@ function openBoard(where) {
 
 function whereFrom(link) {
   const where = parseRoom((/#room=([^\s&]+)/.exec(link) || [])[1] || '');
-  if (!where) throw new BoardError('That is not a live link. It contains #room=… and comes from Share > Start live session. "#copy=" links cannot be joined.');
+  if (!where) throw new BoardError('That is not a live link. It contains #room=… and comes from Share > Create share link. "#copy=" links cannot be joined.');
   return where;
 }
 
@@ -200,8 +200,7 @@ function makeServer() {
   }, async ({ timeout_seconds: seconds, agent: name }, { signal }) => {
     const board = await currentBoard();
     const changes = await board.waitForChanges(board.agent(agentName(name)), Math.min(50, Math.max(1, seconds || 30)) * 1000, signal);
-    const paused = board.paused ? '\nAgents are PAUSED by a person: editing is off.' : '';
-    return (changes.length ? changes.join('\n') : 'No changes.') + paused;
+    return changes.length ? changes.join('\n') : 'No changes.';
   });
 
   tool('undo_my_changes', {

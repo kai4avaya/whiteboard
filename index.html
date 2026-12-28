@@ -371,11 +371,6 @@
   <!-- Top-Right: Minimal Action Pills -->
   <div id="top-right" class="fixed top-3 right-3 z-30 flex items-center gap-1.5">
     <div class="chrome-pill rounded-full p-1 flex items-center gap-0.5">
-      <button title="Install app" aria-label="Install app" class="js-install p-2 rounded-full text-blue-600 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer" hidden>
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" />
-        </svg>
-      </button>
       <button id="btn-share" title="Share &amp; collaborate" aria-label="Share and collaborate" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <circle cx="9" cy="8" r="3.5" /><path stroke-linecap="round" d="M2.5 20a6.5 6.5 0 0113 0M18.5 8v6m3-3h-6" />
@@ -678,22 +673,22 @@
         </button>
       </div>
       <div id="share-off" class="space-y-3">
-        <p>Get one link for everyone. Any person or AI you give it to can see this board and edit it live.</p>
-        <button id="share-start" class="share-primary">Start live session</button>
+        <p>Get one link to share with people and AIs. Anyone who has it can see this board and edit it live.</p>
+        <button id="share-start" class="share-primary">Create share link</button>
       </div>
       <div id="share-on" class="space-y-3" hidden>
-        <p id="share-status" role="status"></p>
+        <p>Share this link with people and AIs. Anyone who has it can see this board and edit it live, while someone has the board open.</p>
         <div class="flex gap-2">
           <input id="share-link" readonly aria-label="Live link" class="share-input font-mono-sys" />
           <button id="share-copy" class="share-primary" style="width:auto">Copy link</button>
         </div>
+        <p id="share-status" role="status" class="font-semibold text-slate-900"></p>
+        <ul id="share-people" class="space-y-1"></ul>
         <label class="block text-xs">Your name
           <input id="share-name" maxlength="24" autocomplete="nickname" class="share-input mt-1" />
         </label>
-        <ul id="share-people" class="space-y-1"></ul>
-        <button id="agents-pause" class="share-secondary" hidden></button>
-        <p class="text-xs">People and AIs use the same link. It works while someone has this board open. AIs that open it connect through a small Cloudflare service, which does not store the board.</p>
         <button id="share-stop" class="share-secondary">Leave live session</button>
+        <p class="text-xs">AIs connect through a small Cloudflare service, which does not store the board.</p>
       </div>
       <details id="share-more" class="pt-4 border-t border-slate-200">
         <summary class="cursor-pointer">More ways to share</summary>

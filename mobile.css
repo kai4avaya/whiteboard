@@ -50,8 +50,6 @@
 @media (max-width: 639px) {
   .desktop-only { display: none !important; }
   #btn-open-drawer { max-width: calc(100vw - 184px); }
-  /* The menu has a full-width Install button */
-  #top-right .js-install { display: none !important; }
   /* All nine tools fit without scrolling */
   #tool-dock { width: calc(100vw - 16px); max-width: 460px; }
   .tool-btn { flex: 1 1 0; min-width: 0; width: auto; height: 44px; }

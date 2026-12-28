@@ -106,8 +106,6 @@ export class AgentBoard {
 
   presenceChanged() {} // told to the other participants by whoever owns the connection
 
-  get paused() { return this.meta.get('agentsPaused') === true; }
-
   // ------------------------------------------------------------ reading
   items() {
     const read = (map, clean) => {
@@ -145,7 +143,6 @@ export class AgentBoard {
     return [
       `Board: ${JSON.stringify(str(this.meta.get('name'), 200) || 'Untitled')}`,
       `Others online: ${people.length ? people.join(', ') : 'nobody'}${this.problem ? `. ${this.problem}` : ''}`,
-      ...(this.paused ? ['Agents are PAUSED by a person: reading works, editing does not.'] : []),
       `Shapes and text (${lines.nodes.length}):`, ...lines.nodes,
       `Connections (${lines.edges.length}):`, ...lines.edges,
     ].join('\n');
@@ -177,7 +174,6 @@ export class AgentBoard {
   }
 
   checkAllowed(agent) {
-    if (this.paused) throw new BoardError('A person has paused AI agents on this board. Do not retry in a loop: use wait_for_changes or ask them.');
     const now = Date.now();
     agent.calls = agent.calls.filter(t => now - t < 60000);
     if (agent.calls.length >= MAX_CALLS_PER_MINUTE) throw new BoardError(`Too many edits: at most ${MAX_CALLS_PER_MINUTE} calls a minute. Put more changes into each edit_board call.`);

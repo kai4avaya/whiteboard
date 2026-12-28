@@ -81,7 +81,6 @@ function createSession({ room: roomId, key, doc: saved, fresh }) {
   let cursorTimer = null;
   let cursor = null;
   let problem = '';
-  let agentsWerePaused = false;
 
   const fields = item => Object.fromEntries(Object.entries(item).filter(([k, v]) => k !== 'id' && v !== undefined).map(([k, v]) => [k, JSON.stringify(v)]));
 
@@ -155,10 +154,6 @@ function createSession({ room: roomId, key, doc: saved, fresh }) {
     next.name = str(meta.get('name'), 200);
     if (next.name) lastName = next.name;
     host.applyRemote(next);
-    if (agentsWerePaused !== api.agentsPaused()) {
-      agentsWerePaused = api.agentsPaused();
-      renderShare();
-    }
   }
 
   if (saved) Y.applyUpdate(doc, saved, REMOTE);
@@ -300,7 +295,7 @@ function createSession({ room: roomId, key, doc: saved, fresh }) {
   const place = (mark, data) => Object.assign(mark, { name: str(data.name, 24), color: color(data.color), x: num(data.x) ? data.x : null, y: num(data.y) ? data.y : null });
 
   const guestList = () => [...helpers.agents.values()].map(({ name, color, x, y }) => ({ name, color, x, y }));
-  helpers.online = () => [`${me.name} (has the board open)`, ...api.others().filter(o => o.peerId).map(o => (o.agent ? `${o.name} (agent)` : o.name))];
+  helpers.online = () => [`${me.name} (has the board open)`, ...api.others().filter(o => !helpers.agents.has(o.name)).map(o => (o.agent ? `${o.name} (agent)` : o.name))];
   helpers.presenceChanged = () => {
     for (const guest of guestList()) {
       const mark = helperMarks.get(guest.name) || { el: null, agent: true };
@@ -381,13 +376,22 @@ function createSession({ room: roomId, key, doc: saved, fresh }) {
     peers,
     connect,
     show,
-    others: () => [
-      ...[...peers].flatMap(([peerId, peer]) => marks(peer).map(m => ({ name: m.name, color: m.color, peerId, agent: !!m.agent }))),
-      ...[...helperMarks.values()].map(m => ({ name: m.name, color: m.color, peerId: null, agent: true })),
-    ],
-    undoAgent: (name, peerId) => {
-      if (peerId === null) undoHelper(name);
-      else if (send) attempt(send.undoAgent(name, peerId));
+    /** Everyone else. An AI whose requests reached several tabs counts once. */
+    others() {
+      const people = [];
+      const ais = new Map();
+      for (const peer of peers.values()) {
+        for (const m of marks(peer)) {
+          if (m.agent) ais.set(m.name, { name: m.name, color: m.color, agent: true });
+          else people.push({ name: m.name, color: m.color });
+        }
+      }
+      for (const m of helperMarks.values()) ais.set(m.name, { name: m.name, color: m.color, agent: true });
+      return [...people, ...ais.values()];
+    },
+    undoAgent(name) {
+      undoHelper(name);
+      for (const [peerId, peer] of peers) if (send && peer.agents?.has(name)) attempt(send.undoAgent(name, peerId));
     },
     /** Apply an AI's answer. Returns its name and what was changed. */
     applyAnswer(input) {
@@ -404,12 +408,14 @@ function createSession({ room: roomId, key, doc: saved, fresh }) {
     },
     web,
     hasContent: () => maps.nodes.size + maps.edges.size > 0,
-    agentsPaused: () => meta.get('agentsPaused') === true,
-    pauseAgents: paused => meta.set('agentsPaused', paused),
-    status: () => problem || (peers.size
-      ? `Live with ${api.others().length} other${api.others().length === 1 ? '' : 's'}.`
-      : !maps.nodes.size && !meta.size && !host.board().nodes.length ? 'Looking for someone who has this board open. It appears here as soon as they are online.'
-      : 'Waiting for others. Send them the link and keep this board open.'),
+    status() {
+      const others = api.others();
+      const ais = others.filter(o => o.agent).length;
+      const people = others.length - ais + 1;
+      const count = `${people === 1 ? '1 person' : `${people} people`}${ais ? ` and ${ais} AI${ais === 1 ? '' : 's'}` : ''} on this board.`;
+      const looking = !peers.size && !maps.nodes.size && !meta.size && !host.board().nodes.length;
+      return [count, problem || (looking ? 'Looking for someone who has it open. It appears here as soon as they are online.' : '')].join(' ').trim();
+    },
     setCursor(point) {
       cursor = point;
       sendPresence();
@@ -589,18 +595,15 @@ function renderShare() {
     const li = document.createElement('li');
     const dot = document.createElement('i');
     dot.style.background = p.color;
-    li.append(dot, `${p.name || 'Guest'}${p.agent ? ' (AI agent)' : ''}`);
+    li.append(dot, `${p.name || 'Guest'}${p.agent ? ' (AI)' : ''}`);
     if (p.agent) {
       const undo = document.createElement('button');
       undo.textContent = 'Undo all its edits';
-      undo.addEventListener('click', () => session.undoAgent(p.name, p.peerId));
+      undo.addEventListener('click', () => session.undoAgent(p.name));
       li.append(undo);
     }
     return li;
   }));
-  const paused = session.agentsPaused();
-  $('agents-pause').hidden = !paused && !others.some(p => p.agent);
-  $('agents-pause').textContent = paused ? 'Let AI agents edit again' : 'Pause AI agents';
 }
 
 async function shareUrl(button, url, message) {
@@ -633,10 +636,6 @@ dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close();
 $('share-start').addEventListener('click', startSession);
 $('share-stop').addEventListener('click', () => {
   host.setSession(null);
-  renderShare();
-});
-$('agents-pause').addEventListener('click', () => {
-  session.pauseAgents(!session.agentsPaused());
   renderShare();
 });
 $('ai-invite').addEventListener('click', async e => {

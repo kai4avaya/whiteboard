@@ -11,12 +11,12 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 ## What it does
 
 - **Draw:** boxes, diamonds, ellipses, text and arrows that stay attached. Mouse, touch and keyboard all work. On a phone, use the hand to move around and the arrow tool to drag a box around many items.
-- **Work together:** press the person-plus button, start a live session and send the link. Everyone sees each other's cursors and edits, and undo only affects your own changes. People and AIs use the same link.
+- **Work together:** press the person-plus button, create a share link and send it. Everyone sees each other's cursors and edits, and undo only affects your own changes. People and AIs use the same link.
 - **Send a copy:** a second kind of link holds the whole board and works any time, but does not stay in sync.
 - **Import:** `.excalidraw` files and saved boards. Freehand strokes are skipped, bent arrows become straight, and fills and font sizes are not kept.
 - **Export:** SVG, JSON, or a Mermaid flowchart to paste into GitHub, Notion or Obsidian.
 
-To install it, use the install button on a computer, **Install app** in the menu on Android, or Share → Add to Home Screen on iPhone.
+To install it, use the install icon in the address bar on a computer, **Install app** in the menu on Android, or Share → Add to Home Screen on iPhone.
 
 ## Invite any AI
 
@@ -48,7 +48,7 @@ Cursor, Windsurf, Claude Desktop and most others take this in their MCP settings
 
 Then ask for what you want: *"Create a whiteboard and sketch a photo sharing app"*, or *"Join this board and review it: (live link)"*. Give the same link to several agents and they work on it together, even from different tools.
 
-You can pause all agents, or undo everything one of them did, from the Share panel.
+The Share panel shows who is on the board, and lets you undo everything one AI did.
 
 ## How it works
 
