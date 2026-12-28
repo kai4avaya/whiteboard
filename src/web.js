@@ -1,21 +1,39 @@
-// Optional web link: lets an AI that can only open web addresses use a live board.
+// Makes the share link work for AIs that can only open web addresses.
 // This tab answers the requests that ../worker passes on.
 const SERVICE = 'https://whiteboard-link.kai-kleinbard.workers.dev';
 const PING_MS = 40_000;
 
-export const isToken = v => typeof v === 'string' && /^[\w-]{43}$/.test(v);
+const sha = async text => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+const base64Url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** `answer(kind, changes)` returns { ok, text }. `changed` is called when `url` or `online` change. */
-export function openWebLink({ token, encode, answer, changed }) {
+/** Everyone on a board gets the same address. It is one-way, so the service cannot work out the key. */
+export async function webAddress({ room, key }) {
+  const token = base64Url(await sha(`web:${room}.${key}`));
+  return { token, url: `${SERVICE}/b/${base64Url((await sha(token)).subarray(0, 16))}` };
+}
+
+/** `answer(kind, changes)` returns { ok, text }, or null to leave the request to others. `changed` is called when `url` or `failed` change. */
+export function openWebLink({ room, key, answer, changed }) {
   let ws = null;
   let closed = false;
   let retry = null;
   let tries = 0;
   let heard = true;
+  let token = '';
   const api = {
-    token,
     url: '',
-    online: false,
+    failed: false,
+    /** After sleep or a network change: check the connection, or reconnect, right away. */
+    wake() {
+      if (!token) return;
+      if (ws) {
+        check();
+        setTimeout(() => { if (!heard) check(); }, 5000);
+        return;
+      }
+      clearTimeout(retry);
+      connect();
+    },
     close() {
       closed = true;
       clearTimeout(retry);
@@ -31,26 +49,26 @@ export function openWebLink({ token, encode, answer, changed }) {
     heard = true;
     socket.onopen = () => {
       tries = 0;
-      api.online = true;
+      api.failed = false;
       if (!closed) changed();
     };
     socket.onmessage = async event => {
       heard = true;
       if (closed || event.data === 'pong') return;
       const { id, kind, changes } = JSON.parse(event.data);
-      const result = kind === 'here' ? {} : await answer(kind, changes);
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ...result, id }));
+      const result = await answer(kind, changes);
+      if (result && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ...result, id }));
     };
     socket.onclose = () => {
       if (ws !== socket || closed) return;
       ws = null;
-      api.online = false;
+      api.failed = tries > 0;
       changed();
       retry = setTimeout(connect, Math.min(60_000, 1000 * 2 ** tries++) * (0.7 + Math.random() * 0.6));
     };
   }
 
-  const ping = setInterval(() => {
+  function check() {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     if (!heard) {
       // The network went away without closing the connection
@@ -61,11 +79,13 @@ export function openWebLink({ token, encode, answer, changed }) {
     }
     heard = false;
     ws.send('ping');
-  }, PING_MS);
+  }
+  const ping = setInterval(check, PING_MS);
 
-  crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)).then(digest => {
+  api.ready = webAddress({ room, key }).then(address => {
     if (closed) return;
-    api.url = `${SERVICE}/b/${encode(new Uint8Array(digest).subarray(0, 16))}`;
+    token = address.token;
+    api.url = address.url;
     changed();
     connect();
   });

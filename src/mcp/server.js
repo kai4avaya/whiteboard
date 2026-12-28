@@ -63,7 +63,7 @@ function openBoard(where) {
 
 function whereFrom(link) {
   const where = parseRoom((/#room=([^\s&]+)/.exec(link) || [])[1] || '');
-  if (!where) throw new BoardError('That is not a live link. It looks like https://…/whiteboard/#room=… and comes from Share > Start live session. "#copy=" links cannot be joined.');
+  if (!where) throw new BoardError('That is not a live link. It contains #room=… and comes from Share > Start live session. "#copy=" links cannot be joined.');
   return where;
 }
 

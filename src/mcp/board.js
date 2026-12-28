@@ -8,6 +8,7 @@ import * as Y from 'yjs';
 import { APP_ID, str } from '../model.js';
 import { AgentBoard, MAX_AGENTS } from '../agents.js';
 import { toMermaid } from '../convert.js';
+import { webAddress } from '../web.js';
 
 const SAVE_DIR = process.env.WHITEBOARD_DATA_DIR || join(homedir(), '.whiteboard-mcp');
 
@@ -35,6 +36,8 @@ export class Board extends AgentBoard {
   async open() {
     const saved = await readFile(this.file).catch(() => null);
     if (saved) Y.applyUpdate(this.doc, saved);
+    // The same link that the app gives out, unless testing another copy of the app
+    if (!process.env.WHITEBOARD_URL) this.link = `${(await webAddress({ room: this.roomId, key: this.key })).url}#room=${this.roomId}.${this.key}`;
     this.connect();
     this.resync = setInterval(() => { if (this.peers.size) attempt(this.send?.vector()); }, 15000);
   }

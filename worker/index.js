@@ -1,14 +1,19 @@
-// Gives a board a plain web address, for AIs that can only open links.
-// It passes each request to a browser that has the board open and returns the answer.
+// Answers a board's share link. A person's browser is sent on to the app. The secret after the #
+// goes along with it and never reaches this service. An AI gets the board as text: this passes its request
+// to a browser that has the board open and returns the answer.
 // Nothing is stored here, and requests are not logged.
 import { DurableObject } from 'cloudflare:workers';
 
+const APP = 'https://kai4avaya.github.io/whiteboard/';
 const SITE = /^(https:\/\/kai4avaya\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const MAX_CHANGES = 100_000;
 const MAX_ANSWER = 900_000;
 const MAX_TABS = 30;
 const FIND_TAB_MS = 4000;
 const ANSWER_MS = 15000;
+
+// Some AI services open pages with a real browser, but say so
+const AI = /bot\b|gpt|claude|anthropic|perplexity|gemini|google-|mistral|-user\b|compatible;/i;
 
 const HEADERS = {
   'Content-Type': 'text/plain; charset=utf-8',
@@ -33,7 +38,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: HEADERS });
     if (url.pathname === '/robots.txt') return reply('User-agent: *\nAllow: /');
     const [, id, action] = /^\/b\/([\w-]{22})(?:\/(edit|live))?\/?$/.exec(url.pathname) || [];
-    if (!id) return reply('Web links for https://kai4avaya.github.io/whiteboard/\nThis address is not a board. Check that the link is complete.', url.pathname === '/' ? 200 : 404);
+    if (!id) return reply(`Share links for ${APP}\nThis address is not a board. Check that the link is complete.`, url.pathname === '/' ? 200 : 404);
     if (!['GET', 'POST'].includes(request.method)) return reply('Use GET or POST.', 405);
     if (!(await env.LIMIT.limit({ key: id })).success) return reply('Too many requests for this board. Wait a minute.', 429);
     const board = env.BOARDS.get(env.BOARDS.idFromName(id));
@@ -43,6 +48,11 @@ export default {
       const [, token] = (request.headers.get('Sec-WebSocket-Protocol') || '').split(',').map(s => s.trim());
       if (request.headers.get('Upgrade') !== 'websocket' || !SITE.test(request.headers.get('Origin') || '') || !token || (await addressOf(token)) !== id) return reply('Not allowed.', 403);
       return board.fetch(request);
+    }
+
+    const visitor = request.headers.get('Sec-Fetch-Dest') === 'document' && !AI.test(request.headers.get('User-Agent') || '');
+    if (visitor && request.method === 'GET' && !action && !url.search) {
+      return new Response(null, { status: 302, headers: { ...HEADERS, Location: `${APP}?shared` } });
     }
 
     let changes = url.searchParams.get('changes');
@@ -93,7 +103,7 @@ export class Board extends DurableObject {
     // Ask who is awake first (phones sleep), then give the request to exactly one tab
     const tabs = this.ctx.getWebSockets();
     const awake = tabs.length && await this.request(tabs, { kind: 'here' }, FIND_TAB_MS);
-    if (!awake) return { status: 503, text: `${kind === 'edit' ? 'Nothing was changed. ' : ''}Nobody has this board open right now, or its web link was turned off. Ask the person who gave you the link to open the board, then try again.` };
+    if (!awake) return { status: 503, text: `${kind === 'edit' ? 'Nothing was changed. ' : ''}Nobody has this board open right now. Ask the person who gave you the link to open the board, then try again.` };
     const answer = await this.request([awake.ws], { kind, changes }, ANSWER_MS);
     if (!answer) return { status: 504, text: 'The board did not answer in time. Read it again before repeating a change, because the change may have been made.' };
     return { status: answer.data.ok ? 200 : 400, text: String(answer.data.text) };

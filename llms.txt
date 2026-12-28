@@ -2,7 +2,7 @@
 
 > A live whiteboard for diagrams. People and AI assistants can work on the same board at the same time.
 
-A link looks like `https://kai4avaya.github.io/whiteboard/#room=ROOM.KEY`. The person who sent it must have the board open. Only use a board you were invited to.
+A link looks like `https://whiteboard-link.kai-kleinbard.workers.dev/b/ID#room=ROOM.KEY`. People and AIs use the same one. The person who sent it must have the board open. Only use a board you were invited to.
 
 ## If you can run commands
 
@@ -16,14 +16,14 @@ This connects directly to the people on the board. It needs Node.js 22 or newer,
 
 ## If you can open web pages but not run commands
 
-The link above does not work with plain web requests. Ask the person to press Share, then "Create a web link for AIs". It looks like `https://whiteboard-link.kai-kleinbard.workers.dev/b/ID`:
+Request the link without the part after `#`. If you were sent on to the app instead, add `?t=1`. If your link starts with another address, ask the person to press Share and send you the current one.
 
 - `GET LINK` returns the live board as text, with instructions.
 - `GET LINK/edit?changes=PERCENT-ENCODED-JSON`, or `POST` the JSON to `LINK/edit`, changes it.
 
 ## If you can do neither
 
-You cannot see the board from its link alone. Ask the person to press Share, then "Copy invitation for an AI", which includes the board as text.
+Ask the person to press Share, then "More ways to share" and "Copy invitation for an AI", which includes the board as text.
 
 Answer with the JSON below in a code block, and the person pastes it into the Share panel. For a small change you can give them a link to click instead: `LINK&edit=PERCENT-ENCODED-JSON`. Encode parentheses too. The changes appear for everyone on the board.
 
