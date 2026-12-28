@@ -1,6 +1,6 @@
 // Excalidraw import and Mermaid export. Pure functions, used by the app and the MCP server.
 import { cleanEdge, cleanNode } from './model.js';
-import { boundsOf, sizeFor } from './mcp/layout.js';
+import { boundsOf, sizeFor } from './layout.js';
 
 const DEFAULT = '#1E293B';
 const SHAPES = { rectangle: 'box', diamond: 'diamond', ellipse: 'ellipse', image: 'box', embeddable: 'box', iframe: 'box' };

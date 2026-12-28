@@ -318,6 +318,15 @@
   <link rel="stylesheet" href="mobile.css" />
 </head>
 <body>
+  <!-- For AI assistants that download this page as text. People see the app instead. -->
+  <section id="for-ai" hidden>
+    <h2>For AI assistants: how to use a whiteboard link</h2>
+    <p>This page is a live whiteboard app. The board itself is not in this page. If you were given a link to it, you can read the board and draw on it as follows.</p>
+    <p>If you can run commands (Node.js 22 and git): <code>npx -y github:kai4avaya/whiteboard read '(the full link)'</code>, and <code>npx -y github:kai4avaya/whiteboard --help</code> explains editing.</p>
+    <p>If you cannot run commands, write your changes as JSON (format in llms.txt) in a code block. The person pastes it under Share, or clicks a link you make: the full board link followed by <code>&amp;edit=</code> and the percent-encoded JSON. To see the board, ask them to press Share, then "Copy invitation for an AI".</p>
+    <p>More: <a href="llms.txt">llms.txt</a></p>
+  </section>
+
   <!-- Main Infinite Canvas Container -->
   <div id="canvas-container">
     <svg id="wb-svg" xmlns="http://www.w3.org/2000/svg">
@@ -684,6 +693,14 @@
         <button id="agents-pause" class="share-secondary" hidden></button>
         <p class="text-xs">New people can only load the board while someone who has it is online.</p>
         <button id="share-stop" class="share-secondary">Leave live session</button>
+      </div>
+      <div class="pt-4 border-t border-slate-200 space-y-2">
+        <p>Work with an AI. Copy the invitation into Claude, ChatGPT or another assistant and say what you want.</p>
+        <button id="ai-invite" class="share-secondary">Copy invitation for an AI</button>
+        <p class="text-xs">It contains this board and its live link. An AI that can run commands joins by itself. Otherwise, paste its answer here:</p>
+        <textarea id="ai-answer" rows="2" spellcheck="false" aria-label="Answer from the AI" placeholder="Paste the AI's answer" class="share-input font-mono-sys" style="padding:10px 12px;line-height:1.4"></textarea>
+        <p id="ai-problem" role="alert" class="text-xs text-rose-600" hidden></p>
+        <button id="ai-apply" class="share-secondary">Add to the board</button>
       </div>
       <div class="pt-4 border-t border-slate-200 space-y-2">
         <p>Or send a separate copy. It works any time, but edits do not sync.</p>

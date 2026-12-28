@@ -3,6 +3,8 @@
 import * as Y from 'yjs';
 import { joinRoom } from 'trystero';
 import { APP_ID, num, str, color, refId, cleanNode, cleanEdge, parseRoom } from './model.js';
+import { AgentBoard, BoardError, parseChanges } from './agents.js';
+import { invitation, readAnswer } from './invite.js';
 
 const host = window.wbHost;
 const $ = id => document.getElementById(id);
@@ -58,6 +60,8 @@ let session = null;
 
 function createSession({ room: roomId, key, doc: saved }) {
   const doc = new Y.Doc();
+  const helpers = new AgentBoard(doc); // AIs whose changes are opened or pasted in this tab
+  const helperMarks = new Map();
   const maps = { nodes: doc.getMap('nodes'), edges: doc.getMap('edges') };
   const meta = doc.getMap('meta');
   // What the app and the document last agreed on: id -> { field: JSON }
@@ -198,7 +202,7 @@ function createSession({ room: roomId, key, doc: saved }) {
         update: (data, target) => update.send(data, target && { target }),
         undoAgent: (name, target) => agents.send({ undo: name }, { target }),
         vector: target => vector.send(Y.encodeStateVector(doc), target && { target }),
-        presence: target => presence.send({ name: me.name, color: me.color, x: cursor ? cursor.x : null, y: cursor ? cursor.y : null }, target && { target }),
+        presence: target => presence.send({ name: me.name, color: me.color, x: cursor ? cursor.x : null, y: cursor ? cursor.y : null, guests: guestList() }, target && { target }),
       };
       update.onMessage(data => {
         if (room !== joined) return;
@@ -223,11 +227,14 @@ function createSession({ room: roomId, key, doc: saved }) {
         if (room !== joined || !peer || !data) return;
         const before = roster(peer);
         place(peer, data);
-        // The MCP server is one peer that speaks for several AI agents
-        if (Array.isArray(data.agents)) {
+        // The agent server is one peer that speaks for several AI agents. A person's browser
+        // can have AI guests too.
+        peer.server = Array.isArray(data.agents);
+        const list = peer.server ? data.agents : data.guests;
+        if (Array.isArray(list) || peer.agents) {
           const old = peer.agents || new Map();
           peer.agents = new Map();
-          for (const a of data.agents.slice(0, 32)) {
+          for (const a of (Array.isArray(list) ? list : []).slice(0, 32)) {
             const name = a && str(a.name, 32);
             if (!name || peer.agents.has(name)) continue;
             const agent = old.get(name) || { el: null };
@@ -235,11 +242,15 @@ function createSession({ room: roomId, key, doc: saved }) {
             peer.agents.set(name, agent);
             place(agent, a);
             agent.name = name;
+            agent.agent = true;
           }
           old.forEach(removeCursor);
         }
         marks(peer).forEach(m => drawCursor(m));
         if (roster(peer) !== before) renderShare();
+      });
+      agents.onMessage(data => {
+        if (room === joined && data) undoHelper(str(data.undo, 32));
       });
       joined.onPeerJoin(({ peerId }) => {
         if (room !== joined) return;
@@ -277,13 +288,34 @@ function createSession({ room: roomId, key, doc: saved }) {
   }
 
   // ------------------------------------------------------------ cursors
-  const marks = peer => (peer.agents ? [...peer.agents.values()] : [peer]);
+  const marks = peer => [...(peer.server ? [] : [peer]), ...(peer.agents ? peer.agents.values() : [])];
   const roster = peer => JSON.stringify(marks(peer).map(m => [m.name, m.color]));
   const removeCursor = mark => {
     if (mark.el) mark.el.remove();
     mark.el = null;
   };
   const place = (mark, data) => Object.assign(mark, { name: str(data.name, 24), color: color(data.color), x: num(data.x) ? data.x : null, y: num(data.y) ? data.y : null });
+
+  const guestList = () => [...helpers.agents.values()].map(({ name, color, x, y }) => ({ name, color, x, y }));
+  helpers.online = () => [`${me.name} (has the board open)`, ...api.others().filter(o => o.peerId).map(o => (o.agent ? `${o.name} (agent)` : o.name))];
+  helpers.presenceChanged = () => {
+    for (const guest of guestList()) {
+      const mark = helperMarks.get(guest.name) || { el: null, agent: true };
+      helperMarks.set(guest.name, mark);
+      place(mark, guest);
+      mark.name = guest.name;
+      drawCursor(mark);
+    }
+    sendPresence();
+    renderShare();
+  };
+  function undoHelper(name) {
+    const agent = helpers.agents.get(name);
+    if (!agent) return;
+    push();
+    helpers.undo(agent, Infinity);
+    pull();
+  }
 
   function drawCursor(peer, jump) {
     if (peer.x === null || peer.y === null) {
@@ -323,8 +355,28 @@ function createSession({ room: roomId, key, doc: saved }) {
     peers,
     connect,
     show,
-    others: () => [...peers].flatMap(([peerId, peer]) => marks(peer).map(m => ({ name: m.name, color: m.color, peerId, agent: !!peer.agents }))),
-    undoAgent: (name, peerId) => { if (send) attempt(send.undoAgent(name, peerId)); },
+    others: () => [
+      ...[...peers].flatMap(([peerId, peer]) => marks(peer).map(m => ({ name: m.name, color: m.color, peerId, agent: !!m.agent }))),
+      ...[...helperMarks.values()].map(m => ({ name: m.name, color: m.color, peerId: null, agent: true })),
+    ],
+    undoAgent: (name, peerId) => {
+      if (peerId === null) undoHelper(name);
+      else if (send) attempt(send.undoAgent(name, peerId));
+    },
+    /** Apply an AI's answer. Returns its name. */
+    applyAnswer(input) {
+      const changes = parseChanges(input);
+      const name = (typeof input.agent === 'string' && input.agent.trim().slice(0, 32)) || 'AI';
+      push();
+      helpers.edit(helpers.agent(name), changes);
+      pull();
+      return name;
+    },
+    listing() {
+      push();
+      return helpers.read({});
+    },
+    hasContent: () => maps.nodes.size + maps.edges.size > 0,
     agentsPaused: () => meta.get('agentsPaused') === true,
     pauseAgents: paused => meta.set('agentsPaused', paused),
     status: () => problem || (peers.size
@@ -356,7 +408,7 @@ function createSession({ room: roomId, key, doc: saved }) {
     },
     canUndo: () => undoManager.canUndo(),
     canRedo: () => undoManager.canRedo(),
-    viewportChanged: () => peers.forEach(p => marks(p).forEach(m => drawCursor(m, true))),
+    viewportChanged: () => [...[...peers.values()].flatMap(marks), ...helperMarks.values()].forEach(m => drawCursor(m, true)),
     snapshot() {
       push();
       return { room: roomId, key, doc: Y.encodeStateAsUpdate(doc) };
@@ -365,6 +417,7 @@ function createSession({ room: roomId, key, doc: saved }) {
       if (closed) return;
       push();
       closed = true;
+      helperMarks.forEach(removeCursor);
       clearTimeout(pushTimer);
       clearTimeout(pullTimer);
       clearTimeout(cursorTimer);
@@ -404,12 +457,16 @@ async function openLink() {
   history.replaceState(null, '', location.pathname + location.search);
 
   if (kind === 'room') {
-    const { room, key } = parseRoom(value) || {};
+    const { room, key } = parseRoom(value.split('&')[0]) || {};
+    const answer = /&edit=/.test(value) ? `#${value}` : null;
     if (!room) {
       host.showToast('That live link is incomplete');
       return false;
     }
-    if (session && host.savedCollab()?.room === room) return true;
+    if (session && host.savedCollab()?.room === room) {
+      if (answer) applyLink(answer);
+      return true;
+    }
     host.flushSave();
     const known = (await host.listBoards()).find(b => b.collab && b.collab.room === room);
     if (known) {
@@ -419,6 +476,7 @@ async function openLink() {
       openSession({ room, key });
     }
     host.showToast('Joining live board…');
+    if (answer) applyLink(answer);
     return true;
   }
 
@@ -437,6 +495,37 @@ async function openLink() {
     console.error('Bad copy link:', err);
     host.showToast('That copy link is damaged or incomplete');
     return false;
+  }
+}
+
+// A link from an AI, with its changes inside. Clicking it twice must not draw them twice.
+async function applyLink(answer) {
+  const target = session;
+  const used = JSON.parse(localStorage.getItem('syswb_ai_links') || '[]');
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(answer)));
+  const mark = toBase64Url(digest.subarray(0, 12));
+  if (used.includes(mark)) {
+    host.showToast('These changes are already on the board');
+    return;
+  }
+  try {
+    const input = readAnswer(answer);
+    // On a new device the board has to arrive first, or its ids are unknown
+    for (let i = 0; i < 100 && session === target && !target.hasContent(); i++) await new Promise(resolve => setTimeout(resolve, 200));
+    if (session !== target) return;
+    if (!target.hasContent()) throw new BoardError('Nobody with this board is online. Open the link again when they are.');
+    const name = target.applyAnswer(input);
+    localStorage.setItem('syswb_ai_links', JSON.stringify([...used, mark].slice(-50)));
+    window.wb.fitView();
+    host.showToast(`Added the changes from ${name}`);
+  } catch (err) {
+    if (!(err instanceof BoardError)) console.error(err);
+    // Too long for a toast, so show it where the answer can also be pasted
+    $('ai-problem').textContent = err instanceof BoardError ? err.message : 'Something went wrong. Nothing was changed.';
+    $('ai-problem').hidden = false;
+    renderShare();
+    if (!dialog.open) dialog.showModal();
+    $('ai-problem').scrollIntoView({ block: 'center' });
   }
 }
 
@@ -479,21 +568,21 @@ function renderShare() {
   $('agents-pause').textContent = paused ? 'Let AI agents edit again' : 'Pause AI agents';
 }
 
-async function shareUrl(button, url) {
+async function shareUrl(button, url, message) {
   const label = button.dataset.label || (button.dataset.label = button.textContent);
   let done = 'Copied';
   if (matchMedia('(pointer: coarse)').matches && navigator.share) {
     try {
-      await navigator.share({ title: host.board().name, url });
+      await navigator.share(message ? { text: message } : { title: host.board().name, url });
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
     }
   }
   try {
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(message || url);
   } catch {
-    window.prompt('Copy this link:', url);
+    window.prompt('Copy this:', message || url);
     done = label;
   }
   button.textContent = done;
@@ -514,6 +603,26 @@ $('share-stop').addEventListener('click', () => {
 $('agents-pause').addEventListener('click', () => {
   session.pauseAgents(!session.agentsPaused());
   renderShare();
+});
+$('ai-invite').addEventListener('click', e => {
+  if (!session) openSession({ room: randomToken(16), key: randomToken(24) });
+  const link = session.link();
+  shareUrl(e.currentTarget, link, invitation({ link, listing: session.listing() }));
+});
+$('ai-apply').addEventListener('click', () => {
+  if (!session) openSession({ room: randomToken(16), key: randomToken(24) });
+  try {
+    const name = session.applyAnswer(readAnswer($('ai-answer').value));
+    $('ai-answer').value = '';
+    $('ai-problem').hidden = true;
+    dialog.close();
+    window.wb.fitView();
+    host.showToast(`Added the changes from ${name}`);
+  } catch (err) {
+    if (!(err instanceof BoardError)) console.error(err);
+    $('ai-problem').textContent = err instanceof BoardError ? err.message : 'Something went wrong. Nothing was changed.';
+    $('ai-problem').hidden = false;
+  }
 });
 $('share-copy').addEventListener('click', e => shareUrl(e.currentTarget, session.link()));
 $('share-snapshot').addEventListener('click', async e => {

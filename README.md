@@ -18,9 +18,18 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 
 To install it, use the install button on a computer, **Install app** in the menu on Android, or Share → Add to Home Screen on iPhone.
 
-## Add AI agents
+## Invite any AI
 
-Agents join a live board like anyone else, with a name and a cursor. You need [Node.js](https://nodejs.org) 22 or newer, and git.
+Press the person-plus button, then **Copy invitation for an AI**, and paste it into Claude, ChatGPT or another assistant along with what you want. The invitation contains the board, its live link and a short how-to.
+
+- **An AI that can run commands** joins the live board by itself. It needs Node.js 22 or newer, and git.
+- **Any other AI** answers with a block of changes that you paste into the same panel, or a link that you click. The changes appear for everyone on the board.
+
+The commands work for people too: `npx -y github:kai4avaya/whiteboard read '(live link)'`, and `edit` or `wait` instead of `read`. Add `--help` for the details.
+
+## Connect your AI tools
+
+For regular use, add the whiteboard to your tools once. Agents join a live board like anyone else, with a name and a cursor. You need [Node.js](https://nodejs.org) 22 or newer, and git.
 
 | Tool | Setup |
 | --- | --- |
@@ -86,7 +95,9 @@ Serve the folder with `python3 -m http.server` and open http://localhost:8000.
 | `index.html`, `mobile.css` | The app |
 | `src/collab.js` | Live sessions |
 | `src/convert.js` | Excalidraw import and Mermaid export |
-| `src/mcp/` | The agent server and its automatic layout |
+| `src/invite.js` | The invitation for AIs, and reading their answers |
+| `src/agents.js`, `src/layout.js` | What AIs can do on a board, and automatic layout |
+| `src/mcp/` | The agent server and commands |
 
 After changing `src/`, run `npm install && npm run build` and commit the generated files too. If you use a new Tailwind class, also run `printf '@tailwind base;@tailwind components;@tailwind utilities;' | tailwindcss -i - -o tailwind.css --minify` with Tailwind v3. Pushing to `main` publishes the site.
 

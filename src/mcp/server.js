@@ -7,13 +7,15 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { NODE_TYPES, parseRoom } from '../model.js';
-import { Board, BoardError, COLORS } from './board.js';
+import { BoardError, COLORS, parseChanges } from '../agents.js';
+import { Board } from './board.js';
 
 const VERSION = '1.0.0';
 // stdout belongs to the MCP protocol
 console.log = console.info = console.debug = console.warn = console.error;
 
-const { values: args } = parseArgs({
+const { values: args, positionals: [command, ...operands] } = parseArgs({
+  allowPositionals: true,
   options: {
     link: { type: 'string', default: process.env.WHITEBOARD_LINK },
     name: { type: 'string', default: process.env.WHITEBOARD_AGENT_NAME },
@@ -26,6 +28,15 @@ if (args.help) {
 
   whiteboard-mcp                 speak MCP over stdio (what most tools expect)
   whiteboard-mcp --http 8787     one shared server at http://127.0.0.1:8787/mcp
+
+One-off commands, for an AI (or person) with a terminal. Quote the link.
+  whiteboard-mcp read '<live link>'            print the board
+  whiteboard-mcp edit '<live link>' '<json>'   change it; use - to read the JSON from stdin
+  whiteboard-mcp wait '<live link>'            wait up to 50 seconds for a change and print it
+
+  Example JSON: {"agent":"Ada","add":[{"ref":"a","text":"API","color":"blue"},{"ref":"b","text":"Users","type":"ellipse"}],
+                 "connect":[{"from":"b","to":"a","label":"HTTPS"}],"update":[{"id":"box_1","text":"New"}],"remove":["box_2"]}
+  Types: ${NODE_TYPES.join(', ')}. Colors: ${Object.keys(COLORS).join(', ')}. Leave out positions: layout is automatic.
 
   --link <live link>             join this board right away (or WHITEBOARD_LINK)
   --name <name>                  how the agent appears on the board (or WHITEBOARD_AGENT_NAME)
@@ -216,7 +227,7 @@ async function stop() {
   stopping = true;
   const closing = Promise.all([...boards.values()].map(b => b.then(board => board.close()).catch(() => {})));
   await Promise.race([closing, new Promise(resolve => setTimeout(resolve, 2500))]);
-  process.exit(0);
+  process.exit();
 }
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
@@ -277,6 +288,53 @@ async function serveHttp(port) {
     process.exit(1);
   });
   http.listen(port, '127.0.0.1', () => console.error(`Whiteboard MCP server: http://127.0.0.1:${port}/mcp`));
+}
+
+// ---------------------------------------------------------------- one-off commands
+async function readStdin() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return Buffer.concat(chunks).toString();
+}
+
+async function runCommand() {
+  const [link = args.link || '', json] = operands;
+  if (!['read', 'edit', 'wait'].includes(command)) throw new BoardError(`Unknown command ${JSON.stringify(command)}. Use read, edit or wait, or see --help.`);
+  const where = whereFrom(link);
+  let input;
+  if (command === 'edit') {
+    try {
+      input = JSON.parse(json === undefined || json === '-' ? await readStdin() : json);
+    } catch (err) {
+      throw new BoardError(`Nothing was changed. The changes are not valid JSON: ${err.message}`);
+    }
+  }
+  const changes = input && parseChanges(input);
+  const board = await openBoard(where);
+  await board.settle(15000);
+  if (!board.peers.size) throw new BoardError(`Nobody with this board is online, so it cannot be reached. Ask the person to open it. ${board.problem}`.trim());
+  const given = input && typeof input.agent === 'string' ? input.agent.trim() : '';
+  const me = board.agent((given || args.name || 'AI agent').slice(0, 32));
+  if (command === 'read') return board.read(me);
+  if (command === 'wait') {
+    me.seen = board.lines().all;
+    return (await board.waitForChanges(me, 50000)).join('\n') || 'No changes.';
+  }
+  const result = board.edit(me, changes);
+  await board.sending;
+  await new Promise(resolve => setTimeout(resolve, 700)); // let the last packets leave
+  return `Done.\n${result}`;
+}
+
+if (command) {
+  try {
+    const result = await runCommand();
+    await new Promise(resolve => process.stdout.write(`${result}\n`, resolve));
+  } catch (err) {
+    console.error(err instanceof BoardError ? err.message : err);
+    process.exitCode = 1;
+  }
+  await stop();
 }
 
 if (args.link) whereFrom(args.link); // fail early on a bad link
