@@ -1,0 +1,21 @@
+name = "whiteboard-link"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "BOARDS"
+class_name = "Board"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Board"]
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "4101"
+simple = { limit = 120, period = 60 }

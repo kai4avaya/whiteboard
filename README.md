@@ -20,7 +20,12 @@ To install it, use the install button on a computer, **Install app** in the menu
 
 ## Invite any AI
 
-Press the person-plus button, then **Copy invitation for an AI**, and paste it into Claude, ChatGPT or another assistant along with what you want. The invitation contains the board, its live link and a short how-to.
+Press the person-plus button and give the AI one of these, along with what you want:
+
+- **A web link**, for an AI that can open web pages. Opening it shows the live board and explains how to change it with plain web requests (GET or POST). It is off until you create it, and turning it off cancels the link.
+- **An invitation**, for any AI. It is a text that contains the board, its live link and a short how-to.
+
+With an invitation:
 
 - **An AI that can run commands** joins the live board by itself. It needs Node.js 22 or newer, and git.
 - **Any other AI** answers with a block of changes that you paste into the same panel, or a link that you click. The changes appear for everyone on the board.
@@ -67,7 +72,9 @@ flowchart TD
   tools -->|MCP| server
 ```
 
-There is no central server and no database. GitHub Pages only serves the files. Public relays help the participants find each other, and after that the board travels directly between them. Everyone keeps a full copy, so you can edit offline and your changes merge when you reconnect.
+There is no database, and people's edits never pass through a central server. GitHub Pages only serves the files. Public relays help the participants find each other, and after that the board travels directly between them. Everyone keeps a full copy, so you can edit offline and your changes merge when you reconnect.
+
+The optional web link for AIs is the one exception. A small Cloudflare Worker passes each request to a browser that has the board open and returns the answer. It can read the text that passes through, but does not store or log it. Without a web link, the app never contacts it.
 
 | Part | Built with |
 | --- | --- |
@@ -76,10 +83,11 @@ There is no central server and no database. GitHub Pages only serves the files. 
 | Direct connections | WebRTC, using [Trystero](https://github.com/dmotz/trystero) to find each other |
 | Merging edits | [Yjs](https://github.com/yjs/yjs) |
 | Agent access | Node.js and the [Model Context Protocol](https://modelcontextprotocol.io) |
+| Web links for AIs | [Cloudflare Workers](https://workers.cloudflare.com) |
 
 ## Good to know
 
-- Anyone with a live link can edit, and a link cannot be cancelled. To shut someone out, start a new session.
+- Anyone with a live link can edit, and a live link cannot be cancelled. To shut someone out, start a new session. A web link for AIs can be turned off.
 - A newcomer can only load a board while someone who has it is online.
 - Some office and mobile networks block direct connections.
 - People in a session can see each other's IP address.
@@ -98,8 +106,9 @@ Serve the folder with `python3 -m http.server` and open http://localhost:8000.
 | `src/invite.js` | The invitation for AIs, and reading their answers |
 | `src/agents.js`, `src/layout.js` | What AIs can do on a board, and automatic layout |
 | `src/mcp/` | The agent server and commands |
+| `src/web.js`, `worker/` | Web links for AIs: the app's side and the Cloudflare Worker |
 
-After changing `src/`, run `npm install && npm run build` and commit the generated files too. If you use a new Tailwind class, also run `printf '@tailwind base;@tailwind components;@tailwind utilities;' | tailwindcss -i - -o tailwind.css --minify` with Tailwind v3. Pushing to `main` publishes the site.
+After changing `src/`, run `npm install && npm run build` and commit the generated files too. If you use a new Tailwind class, also run `printf '@tailwind base;@tailwind components;@tailwind utilities;' | tailwindcss -i - -o tailwind.css --minify` with Tailwind v3. Pushing to `main` publishes the site. The Worker is published separately, with `npx wrangler deploy` in `worker/`; to run your own, change the address in `src/web.js`.
 
 For one agent server shared by several tools, run `npx -y github:kai4avaya/whiteboard --http 8787` and connect them to `http://127.0.0.1:8787/mcp`.
 

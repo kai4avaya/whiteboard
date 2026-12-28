@@ -323,7 +323,8 @@
     <h2>For AI assistants: how to use a whiteboard link</h2>
     <p>This page is a live whiteboard app. The board itself is not in this page. If you were given a link to it, you can read the board and draw on it as follows.</p>
     <p>If you can run commands (Node.js 22 and git): <code>npx -y github:kai4avaya/whiteboard read '(the full link)'</code>, and <code>npx -y github:kai4avaya/whiteboard --help</code> explains editing.</p>
-    <p>If you cannot run commands, write your changes as JSON (format in llms.txt) in a code block. The person pastes it under Share, or clicks a link you make: the full board link followed by <code>&amp;edit=</code> and the percent-encoded JSON. To see the board, ask them to press Share, then "Copy invitation for an AI".</p>
+    <p>If you can only open web pages, ask the person to press Share, then "Create a web link for AIs". That link works with plain GET and POST requests and explains itself.</p>
+    <p>Otherwise, write your changes as JSON (format in llms.txt) in a code block. The person pastes it under Share, or clicks a link you make: the full board link followed by <code>&amp;edit=</code> and the percent-encoded JSON. To see the board, ask them to press Share, then "Copy invitation for an AI".</p>
     <p>More: <a href="llms.txt">llms.txt</a></p>
   </section>
 
@@ -695,9 +696,21 @@
         <button id="share-stop" class="share-secondary">Leave live session</button>
       </div>
       <div class="pt-4 border-t border-slate-200 space-y-2">
-        <p>Work with an AI. Copy the invitation into Claude, ChatGPT or another assistant and say what you want.</p>
+        <p>Work with an AI. Give Claude, ChatGPT or another assistant a web link or an invitation, and say what you want.</p>
+        <div id="web-off" class="space-y-2">
+          <button id="web-start" class="share-secondary">Create a web link for AIs</button>
+          <p class="text-xs">An AI that can open web pages reads and edits the live board through it. The board's text then passes through a small Cloudflare service, which does not store it.</p>
+        </div>
+        <div id="web-on" class="space-y-2" hidden>
+          <div class="flex gap-2">
+            <input id="web-link" readonly aria-label="Web link for AIs" class="share-input font-mono-sys" />
+            <button id="web-copy" class="share-primary" style="width:auto">Copy link</button>
+          </div>
+          <p class="text-xs"><span id="web-status" role="status"></span> Anyone with this link can edit.</p>
+          <button id="web-stop" class="share-secondary">Turn off web link</button>
+        </div>
         <button id="ai-invite" class="share-secondary">Copy invitation for an AI</button>
-        <p class="text-xs">It contains this board and its live link. An AI that can run commands joins by itself. Otherwise, paste its answer here:</p>
+        <p class="text-xs">The invitation contains this board and its live link. An AI that can run commands joins by itself. Otherwise, paste its answer here:</p>
         <textarea id="ai-answer" rows="2" spellcheck="false" aria-label="Answer from the AI" placeholder="Paste the AI's answer" class="share-input font-mono-sys" style="padding:10px 12px;line-height:1.4"></textarea>
         <p id="ai-problem" role="alert" class="text-xs text-rose-600" hidden></p>
         <button id="ai-apply" class="share-secondary">Add to the board</button>

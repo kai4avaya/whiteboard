@@ -4,7 +4,8 @@ import * as Y from 'yjs';
 import { joinRoom } from 'trystero';
 import { APP_ID, num, str, color, refId, cleanNode, cleanEdge, parseRoom } from './model.js';
 import { AgentBoard, BoardError, parseChanges } from './agents.js';
-import { invitation, readAnswer } from './invite.js';
+import { invitation, readAnswer, webPage } from './invite.js';
+import { isToken, openWebLink } from './web.js';
 
 const host = window.wbHost;
 const $ = id => document.getElementById(id);
@@ -15,9 +16,11 @@ const PUSH_MS = 50;
 const CURSOR_MS = 50;
 const RESYNC_MS = 15000;
 const MAX_COPY_BYTES = 5_000_000;
+const REPEAT_MS = 10 * 60_000;
 const PEER_COLORS = ['#2563EB', '#059669', '#B45309', '#E11D48', '#7C3AED', '#0E7490', '#BE185D', '#4D7C0F'];
 const ANIMALS = ['Otter', 'Heron', 'Lynx', 'Raven', 'Badger', 'Gecko', 'Marten', 'Ibis'];
 
+const fingerprint = async text => toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).subarray(0, 12));
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const attempt = promise => Promise.resolve(promise).catch(() => {}); // sends fail when a peer drops; resync recovers
 
@@ -79,6 +82,7 @@ function createSession({ room: roomId, key, doc: saved }) {
   let cursor = null;
   let problem = '';
   let agentsWerePaused = false;
+  let web = null;
 
   const fields = item => Object.fromEntries(Object.entries(item).filter(([k, v]) => k !== 'id' && v !== undefined).map(([k, v]) => [k, JSON.stringify(v)]));
 
@@ -363,19 +367,21 @@ function createSession({ room: roomId, key, doc: saved }) {
       if (peerId === null) undoHelper(name);
       else if (send) attempt(send.undoAgent(name, peerId));
     },
-    /** Apply an AI's answer. Returns its name. */
+    /** Apply an AI's answer. Returns its name and what was changed. */
     applyAnswer(input) {
       const changes = parseChanges(input);
       const name = (typeof input.agent === 'string' && input.agent.trim().slice(0, 32)) || 'AI';
       push();
-      helpers.edit(helpers.agent(name), changes);
+      const result = helpers.edit(helpers.agent(name), changes);
       pull();
-      return name;
+      return { name, result };
     },
     listing() {
       push();
       return helpers.read({});
     },
+    web: () => web,
+    setWeb: on => (on ? meta.set('web', randomToken(32)) : meta.delete('web')), // a new address each time
     hasContent: () => maps.nodes.size + maps.edges.size > 0,
     agentsPaused: () => meta.get('agentsPaused') === true,
     pauseAgents: paused => meta.set('agentsPaused', paused),
@@ -417,6 +423,8 @@ function createSession({ room: roomId, key, doc: saved }) {
       if (closed) return;
       push();
       closed = true;
+      if (web) web.close();
+      web = null;
       helperMarks.forEach(removeCursor);
       clearTimeout(pushTimer);
       clearTimeout(pullTimer);
@@ -435,6 +443,35 @@ function createSession({ room: roomId, key, doc: saved }) {
       renderShare();
     },
   };
+  // ------------------------------------------------------------ web link
+  // The setting is part of the board, so every open tab answers and anyone can turn it off
+  function syncWeb() {
+    const token = isToken(meta.get('web')) ? meta.get('web') : null;
+    if (closed || (web ? web.token : null) === token) return;
+    if (web) web.close();
+    web = token && openWebLink({ token, encode: toBase64Url, answer: answerWeb, changed: renderShare });
+    renderShare();
+  }
+  async function answerWeb(kind, changes) {
+    try {
+      if (kind === 'read') return { ok: true, text: webPage({ url: web.url, listing: api.listing() }) };
+      // Tools and link previews repeat requests, which must not draw everything twice
+      const mark = await fingerprint(changes);
+      if (closed || !web) throw new BoardError('Nothing was changed: the web link was turned off.');
+      const stored = meta.get('webSeen');
+      const seen = (Array.isArray(stored) ? stored : []).filter(s => s && Date.now() - s.at < REPEAT_MS);
+      if (seen.some(s => s.mark === mark)) return { ok: true, text: `These exact changes were already made a moment ago, so nothing was added again.\n\n${api.listing()}` };
+      const { result } = api.applyAnswer(readAnswer(changes));
+      meta.set('webSeen', [...seen, { mark, at: Date.now() }].slice(-50));
+      return { ok: true, text: `Done. Everyone on the board can see it.\n${result}` };
+    } catch (err) {
+      if (!(err instanceof BoardError)) console.error(err);
+      return { ok: false, text: err instanceof BoardError ? err.message : 'Something went wrong. Read the board to see what is on it.' };
+    }
+  }
+  meta.observe(syncWeb);
+  syncWeb();
+
   joining = leaving.get(roomId) || joining; // rejoining is only allowed after leaving has finished
   return api;
 }
@@ -502,8 +539,7 @@ async function openLink() {
 async function applyLink(answer) {
   const target = session;
   const used = JSON.parse(localStorage.getItem('syswb_ai_links') || '[]');
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(answer)));
-  const mark = toBase64Url(digest.subarray(0, 12));
+  const mark = await fingerprint(answer);
   if (used.includes(mark)) {
     host.showToast('These changes are already on the board');
     return;
@@ -514,7 +550,7 @@ async function applyLink(answer) {
     for (let i = 0; i < 100 && session === target && !target.hasContent(); i++) await new Promise(resolve => setTimeout(resolve, 200));
     if (session !== target) return;
     if (!target.hasContent()) throw new BoardError('Nobody with this board is online. Open the link again when they are.');
-    const name = target.applyAnswer(input);
+    const { name } = target.applyAnswer(input);
     localStorage.setItem('syswb_ai_links', JSON.stringify([...used, mark].slice(-50)));
     window.wb.fitView();
     host.showToast(`Added the changes from ${name}`);
@@ -545,6 +581,13 @@ function renderShare() {
   $('share-badge').textContent = live ? session.others().length + 1 : '';
   $('share-off').hidden = live;
   $('share-on').hidden = !live;
+  const web = live ? session.web() : null;
+  $('web-off').hidden = !!web;
+  $('web-on').hidden = !web;
+  if (web) {
+    $('web-link').value = web.url;
+    $('web-status').textContent = web.online ? 'On. Works while someone has this board open.' : 'Connecting…';
+  }
   if (!live) return;
   $('share-status').textContent = session.status();
   $('share-link').value = session.link();
@@ -607,12 +650,18 @@ $('agents-pause').addEventListener('click', () => {
 $('ai-invite').addEventListener('click', e => {
   if (!session) openSession({ room: randomToken(16), key: randomToken(24) });
   const link = session.link();
-  shareUrl(e.currentTarget, link, invitation({ link, listing: session.listing() }));
+  shareUrl(e.currentTarget, link, invitation({ link, listing: session.listing(), web: session.web()?.url }));
 });
+$('web-start').addEventListener('click', () => {
+  if (!session) openSession({ room: randomToken(16), key: randomToken(24) });
+  session.setWeb(true);
+});
+$('web-stop').addEventListener('click', () => session.setWeb(false));
+$('web-copy').addEventListener('click', e => shareUrl(e.currentTarget, session.web().url));
 $('ai-apply').addEventListener('click', () => {
   if (!session) openSession({ room: randomToken(16), key: randomToken(24) });
   try {
-    const name = session.applyAnswer(readAnswer($('ai-answer').value));
+    const { name } = session.applyAnswer(readAnswer($('ai-answer').value));
     $('ai-answer').value = '';
     $('ai-problem').hidden = true;
     dialog.close();
