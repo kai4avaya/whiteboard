@@ -1764,6 +1764,17 @@
           btnDuplicateEl.style.display = 'inline-flex';
         }
 
+        // It belongs to the selection: when that is scrolled out of view, the bar goes with it
+        const area = getSelectionBounds();
+        if (area) {
+          const from = worldToScreen(area.x, area.y);
+          const to = worldToScreen(area.x + area.w, area.y + area.h);
+          if (to.x < 0 || to.y < 0 || from.x > window.innerWidth || from.y > window.innerHeight) {
+            floatingHeader.style.display = 'none';
+            return;
+          }
+        }
+
         const screenPos = worldToScreen(anchorWorld.x, anchorWorld.y);
         const margin = 8;
         floatingHeader.style.display = 'flex';
