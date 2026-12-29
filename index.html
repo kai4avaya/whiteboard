@@ -919,6 +919,7 @@
         });
         updateCanvasCursor();
         updateSelectBar();
+        updateFloatingHeader();
       }
 
       const restTool = () => (coarsePointer.matches ? homeTool : 'select');
@@ -1691,7 +1692,13 @@
         const count = getSelectionCount();
         const single = editing || getSingleSelection();
 
-        if ((!single && count === 0) || (gestureMode === 'marquee' && coarsePointer.matches)) {
+        // Out of the way while something is dragged. On touch screens also while a drawing tool is
+        // active, since it could cover the shape to start from.
+        const dragging = gestureMode === 'draw_arrow' || gestureMode === 'two_finger_arrow' || gestureMode === 'draw_shape' ||
+          (dragCtx && ((gestureMode === 'connector_drag' && dragCtx.moved) || (/^(drag_selection|resize_node)$/.test(gestureMode) && dragCtx.pushed)));
+        const drawing = coarsePointer.matches && !editing && !/^(select|hand)$/.test(activeTool);
+
+        if ((!single && count === 0) || dragging || drawing || (gestureMode === 'marquee' && coarsePointer.matches)) {
           floatingHeader.style.display = 'none';
           return;
         }
