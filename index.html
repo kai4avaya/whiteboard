@@ -566,6 +566,7 @@
         </div>
         <div class="space-y-1.5">
           <div class="font-mono-sys text-[10px] uppercase tracking-wider text-slate-400 mb-2">Edit &amp; View</div>
+          <div class="flex justify-between"><span>Finish Typing</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">Esc</kbd></div>
           <div class="flex justify-between"><span>Undo / Redo</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">⌘Z / ⌘⇧Z</kbd></div>
           <div class="flex justify-between"><span>Select All</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">⌘A</kbd></div>
           <div class="flex justify-between"><span>Duplicate</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">⌘D</kbd></div>
@@ -1777,9 +1778,9 @@
       // =========================================================================
       // 9. INLINE TEXT EDITING
       // =========================================================================
+      const LABEL_FONT = 'JetBrains Mono, ui-monospace, monospace';
+
       function autoSizeEditor() {
-        const lines = (inlineEditor.value || inlineEditor.placeholder || ' ').split('\n');
-        const longest = Math.max(4, ...lines.map(l => l.length));
         const scale = state.viewport.scale;
         if (inlineEditor.classList.contains('mode-text')) {
           // Same metrics as the rendered text node, so nothing shifts on commit
@@ -1802,18 +1803,55 @@
           inlineEditor.style.lineHeight = `${22 * scale}px`;
           return;
         }
-        const charW = 9.4 * scale;
-        inlineEditor.style.width = `${Math.max(70, longest * charW + 26)}px`;
+        inlineEditor.style.width = `${Math.max(56, measureTextBox(inlineEditor.value || inlineEditor.placeholder, 13.5, LABEL_FONT).w) * scale}px`;
         inlineEditor.style.height = 'auto';
         inlineEditor.style.height = `${inlineEditor.scrollHeight}px`;
+        const node = editing && getNodeById(editing.id);
+        if (!node) return;
+        const center = worldToScreen(node.x + node.w / 2, node.y + node.h / 2);
+        inlineEditor.style.left = `${center.x}px`;
+        inlineEditor.style.top = `${center.y}px`;
       }
 
-      // growAnchor: which edge of a text node stays put as it widens (0 left, 0.5 centre, 1 right)
-      function startEditing(kind, id, growAnchor = 0) {
+      // The size a shape needs to hold its label, never smaller than w x h
+      function sizeForLabel(type, w, h, text) {
+        if (!text.trim()) return { w, h };
+        const m = measureTextBox(text, 13.5, LABEL_FONT);
+        const textW = m.w + 14;
+        const textH = text.split('\n').length * m.lineH + 14;
+        // Only the middle of a diamond or an ellipse is wide enough for text
+        if (type === 'diamond') {
+          h = Math.max(h, textH * 2);
+          return { w: Math.max(w, Math.ceil(textW / (1 - textH / h))), h: Math.ceil(h) };
+        }
+        if (type === 'ellipse') {
+          h = Math.max(h, textH * 1.42);
+          return { w: Math.max(w, Math.ceil(textW / Math.sqrt(1 - (textH / h) ** 2))), h: Math.ceil(h) };
+        }
+        return { w: Math.max(w, textW), h: Math.max(h, Math.ceil(textH)) };
+      }
+
+      // Grow the shape being edited to fit `text`; null puts back its own size. Kept as a
+      // difference, because someone else may move the shape in the meantime.
+      function growShape(edit, text) {
+        const node = edit.kind === 'node' && getNodeById(edit.id);
+        if (!node || node.type === 'text') return;
+        const own = { w: node.w - edit.grown.w, h: node.h - edit.grown.h };
+        const size = text === null ? own : sizeForLabel(node.type, own.w, own.h, text);
+        node.x -= (size.w - node.w) * edit.growAnchor;
+        node.y -= (size.h - node.h) / 2;
+        node.w = size.w;
+        node.h = size.h;
+        edit.grown = { w: size.w - own.w, h: size.h - own.h };
+      }
+
+      // growAnchor: which edge stays put as the item widens (0 left, 0.5 centre, 1 right)
+      function startEditing(kind, id, growAnchor) {
         const item = kind === 'node' ? getNodeById(id) : getEdgeById(id);
         if (!item) return;
 
-        editing = { kind, id, growAnchor };
+        if (growAnchor === undefined) growAnchor = item.type === 'text' ? 0 : 0.5;
+        editing = { kind, id, growAnchor, grown: { w: 0, h: 0 } };
         setSingleSelection(kind, id);
         render();
 
@@ -1890,13 +1928,15 @@
 
       function finishEditing(commit = true) {
         if (!editing) return;
-        const { kind, id, growAnchor } = editing;
-        const rawVal = inlineEditor.value;
+        const edit = editing;
+        const { kind, id, growAnchor } = edit;
+        const rawVal = inlineEditor.value.trimEnd();
         const trimmed = rawVal.trim();
 
         editing = null;
         inlineEditor.style.display = 'none';
         inlineEditor.blur();
+        growShape(edit, null); // so that undo goes back to the original size
 
         if (commit) {
           if (kind === 'node') {
@@ -1908,6 +1948,7 @@
                 pushHistory();
                 const oldW = getNodeBounds(node).w;
                 node.text = rawVal;
+                growShape(edit, rawVal);
                 if (node.type === 'text') node.x -= (getNodeBounds(node).w - oldW) * growAnchor;
               }
             }
@@ -1929,13 +1970,20 @@
         render();
       }
 
-      inlineEditor.addEventListener('input', autoSizeEditor);
+      inlineEditor.addEventListener('input', () => {
+        if (!editing) return;
+        growShape(editing, inlineEditor.value);
+        render();
+        autoSizeEditor();
+        keepEditorVisible();
+      });
       inlineEditor.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
+        if (e.isComposing) return;
+        // Enter starts a new line, except in arrow labels, which have only one
+        const oneLine = editing && editing.kind === 'edge';
+        if (e.key === 'Escape' || (e.key === 'Enter' && (oneLine || e.ctrlKey || e.metaKey))) {
           e.preventDefault();
-          finishEditing(false);
-        } else if (e.key === 'Enter' && (!e.shiftKey || (editing && editing.kind === 'edge'))) {
-          e.preventDefault();
+          e.stopPropagation(); // the shape stays selected, ready for its + buttons
           finishEditing(true);
         }
       });
