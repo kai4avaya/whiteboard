@@ -33,22 +33,23 @@ ${shorten(listing, MAX_WEB_LISTING)}`;
 }
 
 export function invitation({ link, listing, web }) {
-  return `Please work with me on my live whiteboard. What is on it now is at the end of this message.
+  return `Please work with me on my live whiteboard. You do not need to open anything: the whole board is at the end of this message as text, and you can change it by answering with JSON. So do not reply that you cannot open links or live apps. If I have not said what I want yet, tell me briefly what is on the board and ask.
 Link: ${link}
 
 HOW TO DRAW ON IT
 Describe your changes as one JSON object, using only the keys you need:
 ${FORMAT}
 
-A) If you can run commands with internet access (needs Node.js 22 and git), join directly:
+HOW TO SEND IT (use the first that you can do)
+A) You can run commands with internet access (needs Node.js 22 and git). Join directly:
 ${RUN} read '${link}'
 ${RUN} edit '${link}' 'JSON'
 ${RUN} wait '${link}'     (waits for the next change)
 
-${web ? `B) If you can open web addresses, use the board's web link:
+${web ? `B) You can fetch web addresses. The board answers in plain text:
 ${webHowTo(web)}
 
-C)` : 'B)'} Otherwise, answer with the JSON in a code block. I will paste it into the board. For a small change you can also give me a link to click, with the JSON percent-encoded, including any parentheses:
+C)` : 'B)'} Anything else, which always works: answer with the JSON in a code block, and I will paste it into the board. For a small change you can also give me a link to click, with the JSON percent-encoded, including any parentheses:
 ${link}&edit=PERCENT-ENCODED-JSON
 
 ${MANNERS}

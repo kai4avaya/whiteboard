@@ -24,22 +24,23 @@ If you can only open links you were given, write the full edit address as a link
 ${qg}
 
 THE BOARD NOW
-${jg(e,qv)}`}function Kg({link:t,listing:e,web:n}){return`Please work with me on my live whiteboard. What is on it now is at the end of this message.
+${jg(e,qv)}`}function Kg({link:t,listing:e,web:n}){return`Please work with me on my live whiteboard. You do not need to open anything: the whole board is at the end of this message as text, and you can change it by answering with JSON. So do not reply that you cannot open links or live apps. If I have not said what I want yet, tell me briefly what is on the board and ask.
 Link: ${t}
 
 HOW TO DRAW ON IT
 Describe your changes as one JSON object, using only the keys you need:
 ${Fg}
 
-A) If you can run commands with internet access (needs Node.js 22 and git), join directly:
+HOW TO SEND IT (use the first that you can do)
+A) You can run commands with internet access (needs Node.js 22 and git). Join directly:
 ${Lu} read '${t}'
 ${Lu} edit '${t}' 'JSON'
 ${Lu} wait '${t}'     (waits for the next change)
 
-${n?`B) If you can open web addresses, use the board's web link:
+${n?`B) You can fetch web addresses. The board answers in plain text:
 ${zg(n)}
 
-C)`:"B)"} Otherwise, answer with the JSON in a code block. I will paste it into the board. For a small change you can also give me a link to click, with the JSON percent-encoded, including any parentheses:
+C)`:"B)"} Anything else, which always works: answer with the JSON in a code block, and I will paste it into the board. For a small change you can also give me a link to click, with the JSON percent-encoded, including any parentheses:
 ${t}&edit=PERCENT-ENCODED-JSON
 
 ${qg}
