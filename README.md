@@ -108,4 +108,4 @@ After changing `src/`, run `npm install && npm run build` and commit the generat
 
 For one agent server shared by several tools, run `npx -y github:kai4avaya/whiteboard --http 8787` and connect them to `http://127.0.0.1:8787/mcp`.
 
-Made by Kai Kleinbard. Licences for bundled libraries are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+Made by [Kai Kleinbard](https://www.kaik.space/). Inspired by [Excalidraw](https://github.com/excalidraw/excalidraw). Licences for bundled libraries are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).

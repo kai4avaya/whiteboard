@@ -403,7 +403,6 @@
         <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h16" />
       </svg>
       <span id="board-title-label" class="truncate">Untitled System</span>
-      <span id="save-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 opacity-75" title="Saved to IndexedDB"></span>
     </button>
   </div>
 
@@ -619,6 +618,10 @@
           <div class="flex justify-between"><span>Mobile Box-Select</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">Hold + Drag</kbd></div>
         </div>
       </div>
+      <div id="about" class="px-5 py-3.5 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
+        <p>A free whiteboard for sketching systems with people and AIs. Boards are saved in your browser.</p>
+        <p class="mt-1">Made by <a href="https://www.kaik.space/" target="_blank" rel="noopener" class="font-medium text-slate-900 underline underline-offset-2 decoration-slate-300 hover:decoration-slate-900">Kai Kleinbard</a> · <a href="https://github.com/kai4avaya/whiteboard" target="_blank" rel="noopener" class="font-medium text-slate-900 underline underline-offset-2 decoration-slate-300 hover:decoration-slate-900">Source on GitHub</a> · Inspired by <a href="https://github.com/excalidraw/excalidraw" target="_blank" rel="noopener" class="font-medium text-slate-900 underline underline-offset-2 decoration-slate-300 hover:decoration-slate-900">Excalidraw</a></p>
+      </div>
     </div>
   </div>
 
@@ -682,6 +685,7 @@
       <div class="pt-1.5 border-t border-slate-200/70 font-mono-sys text-[10px] text-slate-500 leading-relaxed">
         <span class="text-slate-800 font-medium">window.wb</span>: addBox, addDiamond, addEllipse, addText, connect, spawnConnected, select, moveSelection, exportSVG, exportJSON
       </div>
+      <p class="only-touch pt-1.5 text-xs">Made by <a href="https://www.kaik.space/" target="_blank" rel="noopener" class="font-medium text-slate-900 underline underline-offset-2 decoration-slate-300 hover:decoration-slate-900">Kai Kleinbard</a> · <a href="https://github.com/kai4avaya/whiteboard" target="_blank" rel="noopener" class="font-medium text-slate-900 underline underline-offset-2 decoration-slate-300 hover:decoration-slate-900">Source on GitHub</a> · Inspired by <a href="https://github.com/excalidraw/excalidraw" target="_blank" rel="noopener" class="font-medium text-slate-900 underline underline-offset-2 decoration-slate-300 hover:decoration-slate-900">Excalidraw</a></p>
     </div>
   </aside>
 
@@ -791,7 +795,6 @@
       const emptyWhisper = document.getElementById('empty-whisper');
 
       const boardTitleLabel = document.getElementById('board-title-label');
-      const saveDot = document.getElementById('save-dot');
       const btnUndo = document.getElementById('btn-undo');
       const btnRedo = document.getElementById('btn-redo');
       const btnZoomReset = document.getElementById('btn-zoom-reset');
@@ -3744,6 +3747,7 @@
         return dbPromise;
       }
 
+      let saveFailed = false;
       async function saveBoardToDB(board) {
         try {
           const db = await openDB();
@@ -3752,12 +3756,14 @@
             tx.objectStore(STORE_NAME).put(board);
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error); // for example when the disk is full
           });
           localStorage.setItem(LAST_BOARD_KEY, board.id);
-          saveDot.classList.remove('bg-amber-400');
-          saveDot.classList.add('bg-emerald-500');
+          saveFailed = false;
         } catch (err) {
           console.error('IndexedDB save failed:', err);
+          if (!saveFailed) showToast('Not saved. Export JSON to keep your work.');
+          saveFailed = true; // say it once, not at every change
         }
       }
 
@@ -3810,8 +3816,6 @@
       function scheduleSave(immediate = false) {
         if (collab) collab.changed();
         state.updatedAt = Date.now();
-        saveDot.classList.remove('bg-emerald-500');
-        saveDot.classList.add('bg-amber-400');
         clearTimeout(saveTimer);
         saveTimer = null;
         if (immediate) {
