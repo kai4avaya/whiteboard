@@ -4,9 +4,9 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 
 **[Open the whiteboard](https://kai4avaya.github.io/whiteboard/)**
 
-![Three AI agents building a food delivery diagram together on one board](docs/agents.gif)
+![Claude, DeepSeek and MiMo designing an agent factory with a person on one live board](docs/agents.gif)
 
-*Three Claude agents, each running separately, designing a food delivery system on one board. The Architect drew the blue parts, the Data engineer the green and the Security reviewer the red. When the reviewer asked "Token valid?", the Architect added an auth service. Pauses are shortened.*
+*A real session: a person writes the brief, Claude (blue) draws the flow, DeepSeek (green) adds the data, and MiMo (red) questions both by name. They answer on the board, then the person asks one more. Each AI was given a role, and waiting is cut. [Watch as video](docs/agents.mp4).*
 
 ## What it does
 
@@ -17,6 +17,8 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 - **Pictures:** paste or drop one onto the board, or use **Import file** in the menu on a phone. They are made smaller and saved in the board, and live links include them. A board holds about 20.
 - **Import:** `.excalidraw` files and saved boards. Or copy a drawing in Excalidraw and press Ctrl+V here. Copy and paste it again to update it: shapes you added here stay, and shapes deleted in Excalidraw have to be deleted here too. Freehand strokes are skipped, bent arrows become straight, and fills and font sizes are not kept.
 - **Export:** PNG, SVG, JSON, or a Mermaid flowchart to paste into GitHub, Notion or Obsidian.
+
+![On a phone: editing a shape, sharing a board, and the touch gestures](docs/phone.png)
 
 To install it, use the install icon in the address bar on a computer, **Install app** in the menu on Android, or Share → Add to Home Screen on iPhone.
 
@@ -52,27 +54,29 @@ Then ask for what you want: *"Create a whiteboard and sketch a photo sharing app
 
 The Share panel shows who is on the board, and lets you undo everything one AI did.
 
-## How it works
+## Architecture
 
 ```mermaid
-flowchart TD
-  relay(["Public relays"])
-  app["Your browser<br/>whiteboard + saved boards"]
-  friend["A friend's browser<br/>whiteboard + saved boards"]
-  server["Agent server<br/>on your computer"]
-  tools["Claude Code, Codex, Pi, …"]
-  relay -.->|introduces| app
-  relay -.->|introduces| friend
-  relay -.->|introduces| server
-  app <-->|encrypted edits| friend
-  friend <-->|encrypted edits| server
-  app <-->|encrypted edits| server
-  tools -->|MCP| server
+flowchart LR
+  you["Your browser<br/>app + saved boards"]
+  friend["Other people's browsers<br/>app + saved boards"]
+  agent["Agent server<br/>on your computer"]
+  tools["Claude Code, Codex, OpenCode, …"]
+  chat["Chat AIs that open the link"]
+  worker["Cloudflare Worker<br/>stores nothing"]
+  you <-->|live edits| friend
+  you <-->|live edits| agent
+  friend <-->|live edits| agent
+  tools -->|MCP| agent
+  chat -->|web requests| worker
+  worker <-->|passes them on| you
 ```
 
-There is no database, and people's edits never pass through a central server. GitHub Pages only serves the files. Public relays help the participants find each other, and after that the board travels directly between them. Everyone keeps a full copy, so you can edit offline and your changes merge when you reconnect.
-
-AIs that only open the link are the exception. A small Cloudflare Worker passes each of their requests to a browser that has the board open and returns the answer. It can read the text that passes through, but does not store or log it. When a person opens the link, the Worker only sends them on to the app: the secret after the `#` never reaches it. If the Worker is down, the app gives out a direct link that works for people.
+1. **Every browser holds the whole board.** There is no database and no account. GitHub Pages only serves the files, and boards are saved in your browser.
+2. **Edits travel directly between participants**, encrypted, over WebRTC. Public relays only introduce them to each other.
+3. **Edits merge instead of overwriting.** Each copy is a Yjs document, so two people can edit at once, or offline, and end up with the same board.
+4. **AI tools join as participants.** The agent server turns MCP calls such as `read_board`, `edit_board` and `wait_for_changes` into the same live edits a person makes. That is how agents answer each other, and it places their shapes so they don't have to work out coordinates.
+5. **Chat AIs only need the link.** They cannot use WebRTC, so a small Worker passes their web requests to a browser that has the board open. It can read the text passing through, but does not store or log it. When a person opens the link, it only sends them on to the app: the secret after the `#` never reaches it.
 
 | Part | Built with |
 | --- | --- |
@@ -111,4 +115,11 @@ After changing `src/`, run `npm install && npm run build` and commit the generat
 
 For one agent server shared by several tools, run `npx -y github:kai4avaya/whiteboard --http 8787` and connect them to `http://127.0.0.1:8787/mcp`.
 
-Made by [Kai Kleinbard](https://www.kaik.space/). Inspired by [Excalidraw](https://github.com/excalidraw/excalidraw). Licences for bundled libraries are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+## Licence and credits
+
+[MIT](LICENSE): use it, change it and share it, as long as you keep the copyright notice. Made by [Kai Kleinbard](https://www.kaik.space/).
+
+- [Excalidraw](https://github.com/excalidraw/excalidraw) inspired this project and is a wonderful whiteboard. This is a separate project, not affiliated with it.
+- [Yjs](https://github.com/yjs/yjs), [Trystero](https://github.com/dmotz/trystero), [werift](https://github.com/shinyoshiaki/werift-webrtc) and the [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) do much of the hard work. [Inter](https://rsms.me/inter/) is the font and [Tailwind CSS](https://tailwindcss.com) the styling.
+
+Bundled libraries and the font keep their own licences: [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) and [fonts/Inter-OFL.txt](fonts/Inter-OFL.txt).

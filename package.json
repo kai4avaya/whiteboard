@@ -2,7 +2,7 @@
   "name": "whiteboard-mcp",
   "version": "1.0.0",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "bin": { "whiteboard-mcp": "mcp/whiteboard-mcp.mjs" },
   "files": ["mcp", "THIRD_PARTY_LICENSES.txt"],
