@@ -1,23 +1,35 @@
 // Sizes and positions, so agents can describe a diagram without choosing coordinates.
+import { SIZES, parse } from './markdown.js';
+
 const GAP = 40;
 const MARGIN = 24;
 
 export function wrap(text, width) {
   return text.split('\n').flatMap(line => {
+    // Lines after the first keep belonging to the bullet or heading
+    const [, bullet = '', heading = ''] = /^(\s*[-*]\s+(?=\S))?(#{1,3}\s+(?=\S))?/.exec(line);
+    const first = bullet || heading;
+    const next = bullet ? ' '.repeat(bullet.length) : heading;
     const out = [''];
-    for (const word of line.split(' ')) {
+    for (const word of line.slice(first.length).split(' ')) {
       const last = out[out.length - 1];
-      if (last && last.length + 1 + word.length > width) out.push(word);
+      if (last && first.length + last.length + 1 + word.length > width) out.push(word);
       else out[out.length - 1] = last ? `${last} ${word}` : word;
     }
-    return out;
+    return out.map((part, i) => (i ? next : first) + part);
   }).join('\n');
 }
 
 export function sizeFor(type, text) {
   const lines = (text || ' ').split('\n');
   const chars = Math.max(...lines.map(l => l.length));
-  if (type === 'text') return { w: Math.ceil(chars * 8.4 + 18), h: Math.ceil(lines.length * 20.25 + 12) };
+  if (type === 'text') {
+    const sizes = parse(text || ' ').map(l => ({ size: SIZES[l.heading], chars: l.indent * 2 + l.runs.reduce((n, r) => n + r.text.length, 0) }));
+    return {
+      w: Math.ceil(Math.max(1, ...sizes.map(l => l.chars * (l.size > 15 ? l.size * 0.6 : 8.4))) + 18),
+      h: Math.ceil(sizes.reduce((h, l) => h + l.size * 1.35, 0) + 12),
+    };
+  }
   const w = chars * 8.1;
   const h = lines.length * 18;
   if (type === 'diamond') return { w: Math.max(160, Math.ceil(w * 1.6 + 40)), h: Math.max(104, h * 2 + 40) };

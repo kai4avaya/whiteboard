@@ -37,6 +37,7 @@ Answer with the JSON below in a code block, and the person pastes it into the Sh
 
 - Use only the keys you need. If anything in a message is wrong, none of it is applied.
 - Types: box, diamond, ellipse, text. Colors: slate, blue, emerald, amber, rose, violet.
+- Text can use **bold**, *italic* and `code`. In type text also # headings, - bullets and links.
 - Leave out positions: layout is automatic.
 - `from` and `to` take an id from the board or a `ref` from the same message.
 

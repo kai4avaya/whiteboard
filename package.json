@@ -8,7 +8,8 @@
   "files": ["mcp", "THIRD_PARTY_LICENSES.txt"],
   "engines": { "node": ">=22" },
   "scripts": {
-    "build": "npm run build:app && npm run build:convert && npm run build:mcp",
+    "build": "npm run build:markdown && npm run build:app && npm run build:convert && npm run build:mcp",
+    "build:markdown": "esbuild src/markdown.js --bundle --minify --format=iife --global-name=wbMarkdown --target=es2022 --outfile=markdown.js",
     "build:app": "esbuild src/collab.js --bundle --minify --format=iife --target=es2022 --outfile=collab.js",
     "build:convert": "esbuild src/convert.js --bundle --minify --format=iife --global-name=wbConvert --target=es2022 --outfile=convert.js",
     "build:mcp": "esbuild src/mcp/server.js --bundle --minify-syntax --minify-whitespace --platform=node --format=esm --target=node22 --outfile=mcp/whiteboard-mcp.mjs \"--banner:js=#!/usr/bin/env node\nimport{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);\""

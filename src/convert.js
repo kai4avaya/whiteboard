@@ -1,6 +1,7 @@
 // Excalidraw import and Mermaid export. Pure functions, used by the app and the MCP server.
 import { cleanEdge, cleanNode } from './model.js';
 import { boundsOf, sizeFor } from './layout.js';
+import { plain } from './markdown.js';
 
 const DEFAULT = '#1E293B';
 const SHAPES = { rectangle: 'box', diamond: 'diamond', ellipse: 'ellipse', image: 'box', embeddable: 'box', iframe: 'box' };
@@ -101,7 +102,7 @@ const escape = text => text.trim()
 /** Returns { code, skipped }, where skipped counts arrows that do not connect two items. */
 export function toMermaid({ nodes, edges }) {
   const area = b => b.w * b.h;
-  const items = nodes.map((node, i) => ({ node, id: `n${i + 1}`, box: boundsOf(node), title: [node.text || ''], kids: [], parent: null, used: false }));
+  const items = nodes.map((node, i) => ({ node, id: `n${i + 1}`, box: boundsOf(node), title: [plain(node.text || '', node.type === 'text')], kids: [], parent: null, used: false }));
   const byNode = new Map(items.map(i => [i.node.id, i]));
 
   // Arrow ends that were left just beside a shape still count as connected to it
@@ -134,7 +135,7 @@ export function toMermaid({ nodes, edges }) {
     if (!parent) continue;
     if (loose) {
       i.merged = true; // a note inside a shape is part of its text
-      parent.title.push(i.node.text);
+      parent.title.push(...i.title);
     } else {
       i.parent = parent;
       parent.kids.push(i);
@@ -169,7 +170,7 @@ export function toMermaid({ nodes, edges }) {
   valid.forEach(({ edge, from, to }, n) => {
     const line = edge.dashed ? '-.-' : '---';
     const arrow = edge.bidirectional ? (edge.dashed ? '<-.->' : '<-->') : edge.arrowEnd === false ? line : edge.dashed ? '-.->' : '-->';
-    out.push(`  ${from.id} ${arrow}${edge.label ? `|"${escape(edge.label)}"|` : ''} ${to.id}`);
+    out.push(`  ${from.id} ${arrow}${edge.label ? `|"${escape(plain(edge.label, false))}"|` : ''} ${to.id}`);
     if (edge.color.toUpperCase() !== DEFAULT) styles.push(`  linkStyle ${n} stroke:${edge.color}`);
   });
   return { code: `${[...out, ...styles].join('\n')}\n`, skipped: edges.length - valid.length };

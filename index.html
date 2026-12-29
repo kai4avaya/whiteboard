@@ -603,6 +603,7 @@
           <div class="flex justify-between"><span>Line</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">L / 6</kbd></div>
           <div class="flex justify-between"><span>Text</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">T / 8</kbd></div>
           <div class="flex justify-between"><span>Lock Active Tool</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">Q</kbd></div>
+          <div class="flex justify-between"><span>Format Text</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">**bold** # -</kbd></div>
         </div>
         <div class="space-y-1.5">
           <div class="font-mono-sys text-[10px] uppercase tracking-wider text-slate-400 mb-2">Edit &amp; View</div>
@@ -678,6 +679,7 @@
         <div><span class="font-medium text-slate-800">Drag + connector dot:</span> Connect, or drop to add one there</div>
         <div><span class="font-medium text-slate-800">Tap arrow:</span> Color, ↔ double arrow, dashed</div>
         <div><span class="font-medium text-slate-800">Double-tap arrow:</span> Type label on line</div>
+        <div><span class="font-medium text-slate-800">Format text:</span> **bold** *italic* `code` # heading - bullet</div>
         <div class="only-touch"><span class="font-medium text-slate-800">Double-tap &amp; drag empty:</span> Zoom in / out</div>
         <div class="only-mouse"><span class="font-medium text-slate-800">Scroll:</span> Move the board · <span class="font-medium text-slate-800">Pinch or Ctrl + scroll:</span> Zoom</div>
         <div><span class="font-medium text-slate-800">3 fingers / R:</span> System box · <span class="font-medium text-slate-800">2 fingers:</span> Pan and zoom</div>
@@ -751,6 +753,7 @@
   <!-- Toast -->
   <div id="toast" class="chrome-pill rounded-full px-4 py-2 text-xs font-medium text-slate-800"></div>
 
+  <script src="markdown.js"></script>
   <script>
     (() => {
       'use strict';
@@ -1065,6 +1068,7 @@
       // =========================================================================
       // 6. GEOMETRY, TEXT METRICS & PERIMETER ROUTING
       // =========================================================================
+      // Size of text as typed, symbols included: what the editor shows
       function measureTextBox(text, fontSize = 15) {
         const lines = (text || ' ').split('\n');
         measureCtx.font = `500 ${fontSize}px ${FONT}`;
@@ -1080,11 +1084,122 @@
         };
       }
 
+      const CODE_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      const { parse: parseText, SIZES: TEXT_SIZES } = window.wbMarkdown || {
+        parse: (text) => text.split('\n').map(line => ({ heading: 0, bullet: false, indent: 0, runs: line ? [{ text: line }] : [] })),
+        SIZES: [15],
+      };
+      const textLayouts = new Map();
+
+      // Finished text: { w, h, lines }, with every run measured and placed from the left edge of the text.
+      // `blocks` is for free text: headings, bullets and links.
+      function layoutText(text, fontSize, blocks = false) {
+        const key = `${fontSize} ${blocks} ${text}`;
+        const known = textLayouts.get(key);
+        if (known) return known;
+        let maxW = 28;
+        let top = 0;
+        const lines = parseText(text, blocks).map(({ heading, bullet, indent, runs }) => {
+          const size = heading ? TEXT_SIZES[heading] : fontSize;
+          const styled = !!(heading || indent || runs.some(r => r.bold || r.italic || r.code || r.href));
+          let x = indent * 16;
+          const placed = [];
+          runs.forEach((run) => {
+            const weight = heading || run.bold ? 700 : 500;
+            const runSize = run.code ? size * 0.9 : size;
+            const pad = run.code ? 4 : 0;
+            measureCtx.font = `${run.italic ? 'italic ' : ''}${weight} ${runSize}px ${run.code ? CODE_FONT : FONT}`;
+            // SVG drops a leading space, so place what comes after it
+            const shown = styled ? run.text.trimStart() : run.text;
+            x += pad + measureCtx.measureText(run.text.slice(0, run.text.length - shown.length)).width;
+            const w = measureCtx.measureText(shown).width;
+            if (shown) placed.push({ ...run, text: shown, x, w, weight, size: runSize });
+            x += w + pad;
+          });
+          maxW = Math.max(maxW, x);
+          const line = { runs: placed, styled, bullet, indent, size, w: x, top, baseline: top + size * 14 / 15 };
+          top += size * 1.35;
+          return line;
+        });
+        const layout = { w: Math.ceil(maxW + 18), h: Math.ceil(top + 12), textH: top, lines };
+        if (textLayouts.size > 3000) textLayouts.clear();
+        textLayouts.set(key, layout);
+        return layout;
+      }
+
+      function svgEl(name, attributes = {}) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+        for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+        return el;
+      }
+
+      // The element for a layout. x is the left edge, or the middle when centred; y is the top.
+      function drawText(layout, { x, y, color, size, centred, forExport }) {
+        const text = svgEl('text', { x, y, fill: color, 'font-size': size, 'font-weight': 500, 'font-family': FONT });
+        if (centred) text.setAttribute('text-anchor', 'middle');
+        const chips = [];
+        for (const line of layout.lines) {
+          const lineY = y + line.baseline;
+          if (!line.styled) {
+            const tspan = svgEl('tspan', { x, y: lineY });
+            tspan.textContent = line.runs.map(r => r.text).join('') || ' ';
+            text.appendChild(tspan);
+            continue;
+          }
+          const left = centred ? x - line.w / 2 : x;
+          if (line.bullet) {
+            const dot = svgEl('tspan', { x: left + (line.indent - 1) * 16 + 3, y: lineY, 'text-anchor': 'start' });
+            dot.textContent = '•';
+            text.appendChild(dot);
+          }
+          for (const run of line.runs) {
+            const tspan = svgEl('tspan', { x: left + run.x, y: lineY, 'text-anchor': 'start', 'font-weight': run.weight, 'font-size': run.size });
+            tspan.textContent = run.text;
+            if (run.italic) tspan.setAttribute('font-style', 'italic');
+            if (run.code) {
+              tspan.setAttribute('font-family', CODE_FONT);
+              chips.push(svgEl('rect', { x: left + run.x - 3, y: lineY - line.size * 0.95, width: run.w + 6, height: line.size * 1.25, rx: 4, fill: color, 'fill-opacity': 0.1 }));
+            }
+            if (!run.href) {
+              text.appendChild(tspan);
+              continue;
+            }
+            tspan.setAttribute('text-decoration', 'underline');
+            if (forExport) {
+              const link = svgEl('a', { href: run.href });
+              link.appendChild(tspan);
+              text.appendChild(link);
+            } else {
+              tspan.dataset.href = run.href;
+              tspan.style.cursor = 'pointer';
+              const title = svgEl('title');
+              title.textContent = run.href;
+              tspan.appendChild(title);
+              text.appendChild(tspan);
+            }
+          }
+        }
+        if (!chips.length) return text;
+        const g = svgEl('g');
+        g.append(...chips, text);
+        return g;
+      }
+
+      const shapeLabel = (node, forExport) => {
+        const layout = layoutText(node.text, LABEL_SIZE);
+        const y = node.y + node.h / 2 - layout.textH / 2 + 1.4;
+        return drawText(layout, { x: node.x + node.w / 2, y, color: node.color || DEFAULT_COLOR, size: LABEL_SIZE, centred: true, forExport });
+      };
+      const arrowLabel = (edge, mx, my, forExport) =>
+        drawText(layoutText(edge.label, 12), { x: mx, y: my - 7.2, color: edge.color || DEFAULT_COLOR, size: 12, centred: true, forExport });
+      const freeText = (node, forExport) =>
+        drawText(layoutText(node.text, 15, true), { x: node.x + 9, y: node.y + 6, color: node.color || DEFAULT_COLOR, size: 15, forExport });
+
       function getNodeBounds(node) {
         if (node.type === 'box' || node.type === 'diamond' || node.type === 'ellipse') {
           return { x: node.x, y: node.y, w: node.w, h: node.h };
         }
-        const m = measureTextBox(node.text || 'Text', 15);
+        const m = layoutText(node.text || 'Text', 15, true);
         return { x: node.x, y: node.y, w: m.w, h: m.h };
       }
 
@@ -1202,7 +1317,7 @@
         let halfW = Math.max(min, node.w * 0.25);
         let halfH = Math.max(min, node.h * 0.22);
         if (node.text) {
-          const label = measureTextBox(node.text, LABEL_SIZE);
+          const label = layoutText(node.text, LABEL_SIZE);
           halfW = Math.max(halfW, label.w / 2);
           halfH = Math.max(halfH, node.text.split('\n').length * 9 + 4);
         }
@@ -1352,25 +1467,7 @@
           g.appendChild(shapeEl);
 
           if (node.text && !isEditing) {
-            const lines = node.text.split('\n');
-            const lineH = LABEL_SIZE * 1.35; // as in the editor
-            const startY = node.y + node.h / 2 - ((lines.length - 1) * lineH) / 2 + 5;
-            const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-            textEl.setAttribute('x', node.x + node.w / 2);
-            textEl.setAttribute('y', startY);
-            textEl.setAttribute('text-anchor', 'middle');
-            textEl.setAttribute('fill', color);
-            textEl.setAttribute('font-size', LABEL_SIZE);
-            textEl.setAttribute('font-weight', '500');
-            textEl.setAttribute('font-family', FONT);
-            lines.forEach((line, idx) => {
-              const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-              tspan.setAttribute('x', node.x + node.w / 2);
-              if (idx > 0) tspan.setAttribute('dy', String(lineH));
-              tspan.textContent = line || ' ';
-              textEl.appendChild(tspan);
-            });
-            g.appendChild(textEl);
+            g.appendChild(shapeLabel(node));
           }
 
           layerBoxes.appendChild(g);
@@ -1489,7 +1586,7 @@
           if (edge.label && !isEditing) {
             const mx = (pts.x1 + pts.x2) / 2;
             const my = (pts.y1 + pts.y2) / 2;
-            const m = measureTextBox(edge.label, 12);
+            const m = layoutText(edge.label, 12);
             const pw = m.w;
             const ph = 22;
 
@@ -1505,15 +1602,7 @@
             pill.style.cursor = 'pointer';
             g.appendChild(pill);
 
-            const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-            txt.setAttribute('x', mx);
-            txt.setAttribute('y', my + 4);
-            txt.setAttribute('text-anchor', 'middle');
-            txt.setAttribute('fill', color);
-            txt.setAttribute('font-size', '12');
-            txt.setAttribute('font-weight', '500');
-            txt.setAttribute('font-family', FONT);
-            txt.textContent = edge.label;
+            const txt = arrowLabel(edge, mx, my);
             txt.style.pointerEvents = 'none';
             g.appendChild(txt);
           }
@@ -1548,23 +1637,7 @@
           g.appendChild(bg);
 
           if (node.text && !isEditing) {
-            const lines = node.text.split('\n');
-            const lineH = 20.25;
-            const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-            textEl.setAttribute('x', b.x + 9);
-            textEl.setAttribute('y', b.y + 20);
-            textEl.setAttribute('fill', color);
-            textEl.setAttribute('font-size', '15');
-            textEl.setAttribute('font-weight', '500');
-            textEl.setAttribute('font-family', FONT);
-            lines.forEach((line, idx) => {
-              const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-              tspan.setAttribute('x', b.x + 9);
-              if (idx > 0) tspan.setAttribute('dy', String(lineH));
-              tspan.textContent = line || ' ';
-              textEl.appendChild(tspan);
-            });
-            g.appendChild(textEl);
+            g.appendChild(freeText(node));
           }
 
           layerTexts.appendChild(g);
@@ -1873,11 +1946,12 @@
       }
 
       // The size a shape needs to hold its label, never smaller than w x h
-      function sizeForLabel(type, w, h, text) {
+      function sizeForLabel(type, w, h, text, typing) {
         if (!text.trim()) return { w, h };
-        const m = measureTextBox(text, LABEL_SIZE);
+        // While typing, the symbols are visible and need room too
+        const m = typing ? measureTextBox(text, LABEL_SIZE) : layoutText(text, LABEL_SIZE);
         const textW = m.w + 14;
-        const textH = text.split('\n').length * m.lineH + 14;
+        const textH = text.split('\n').length * LABEL_SIZE * 1.35 + 14;
         // Only the middle of a diamond or an ellipse is wide enough for text
         if (type === 'diamond') {
           h = Math.max(h, textH * 2);
@@ -1892,11 +1966,11 @@
 
       // Grow the shape being edited to fit `text`; null puts back its own size. Kept as a
       // difference, because someone else may move the shape in the meantime.
-      function growShape(edit, text) {
+      function growShape(edit, text, typing = false) {
         const node = edit.kind === 'node' && getNodeById(edit.id);
         if (!node || node.type === 'text') return;
         const own = { w: node.w - edit.grown.w, h: node.h - edit.grown.h };
-        const size = text === null ? own : sizeForLabel(node.type, own.w, own.h, text);
+        const size = text === null ? own : sizeForLabel(node.type, own.w, own.h, text, typing);
         node.x -= (size.w - node.w) * edit.growAnchor;
         node.y -= (size.h - node.h) / 2;
         node.w = size.w;
@@ -1984,7 +2058,11 @@
         updateFloatingHeader();
       }
       if (window.visualViewport) window.visualViewport.addEventListener('resize', keepEditorVisible);
-      document.fonts.ready.then(() => render()); // widths measured before the font arrived are off
+      // Widths measured before the font arrived are off
+      document.fonts.ready.then(() => {
+        textLayouts.clear();
+        render();
+      });
 
       function dropEmptyText(id) {
         state.nodes = state.nodes.filter(n => n.id !== id);
@@ -2040,7 +2118,7 @@
 
       inlineEditor.addEventListener('input', () => {
         if (!editing) return;
-        growShape(editing, inlineEditor.value);
+        growShape(editing, inlineEditor.value, true);
         render();
         autoSizeEditor();
         keepEditorVisible();
@@ -2966,6 +3044,24 @@
       }
 
       svg.addEventListener('pointerup', handlePointerEnd);
+
+      // Click a link to open it. A second click edits the text instead, so wait for that; dragging moves it.
+      let pressedLink = null;
+      let linkTimer = null;
+      svg.addEventListener('pointerdown', (e) => {
+        clearTimeout(linkTimer);
+        const link = e.target.closest && e.target.closest('[data-href]');
+        const plainPress = e.isPrimary && e.button === 0 && !e.shiftKey && /^(select|hand)$/.test(activeTool) && !spacePressed;
+        pressedLink = link && plainPress ? { href: link.dataset.href, x: e.clientX, y: e.clientY, time: performance.now() } : null;
+      }, true);
+      svg.addEventListener('pointerup', (e) => {
+        const link = pressedLink;
+        pressedLink = null;
+        if (!link || Math.hypot(e.clientX - link.x, e.clientY - link.y) > 6 || performance.now() - link.time > 500) return;
+        linkTimer = setTimeout(() => {
+          if (!editing) window.open(link.href, '_blank', 'noopener');
+        }, 330);
+      });
       svg.addEventListener('pointercancel', handlePointerEnd);
 
       // Scrolling moves the board. Only a trackpad pinch (which browsers report as Ctrl + scroll) or Ctrl/Cmd + scroll zooms.
@@ -3275,7 +3371,7 @@
       }
 
       function newNodeSize(type, opts = {}) {
-        if (type === 'text') return measureTextBox(opts.text || 'Text');
+        if (type === 'text') return layoutText(opts.text || 'Text', 15, true);
         return { w: opts.w || DEFAULT_BOX_W, h: opts.h || (type === 'diamond' ? 104 : DEFAULT_BOX_H) };
       }
 
@@ -3538,6 +3634,8 @@
       // =========================================================================
       // 12. STANDALONE SVG & JSON EXPORT
       // =========================================================================
+      const toMarkup = (el) => new XMLSerializer().serializeToString(el).replaceAll(' xmlns="http://www.w3.org/2000/svg"', '');
+
       function exportSVG() {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const n of state.nodes) {
@@ -3554,7 +3652,7 @@
           maxX = Math.max(maxX, pts.x1, pts.x2);
           maxY = Math.max(maxY, pts.y1, pts.y2);
           if (e.label) {
-            const half = measureTextBox(e.label, 12).w / 2;
+            const half = layoutText(e.label, 12).w / 2;
             const mx = (pts.x1 + pts.x2) / 2;
             const my = (pts.y1 + pts.y2) / 2;
             minX = Math.min(minX, mx - half);
@@ -3590,15 +3688,7 @@
             body += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${getColorTint(color)}" stroke="${color}" stroke-width="1.5"${dash}/>`;
           }
           if (n.text) {
-            const lines = n.text.split('\n');
-            const lineH = LABEL_SIZE * 1.35; // as in the editor
-            const startY = n.y + n.h / 2 - ((lines.length - 1) * lineH) / 2 + 5;
-            body += `<text x="${n.x + n.w / 2}" y="${startY}" text-anchor="middle" fill="${color}" font-size="${LABEL_SIZE}" font-weight="500" font-family="${FONT}">`;
-            lines.forEach((line, idx) => {
-              const dy = idx > 0 ? ` dy="${lineH}"` : '';
-              body += `<tspan x="${n.x + n.w / 2}"${dy}>${escapeXml(line || ' ')}</tspan>`;
-            });
-            body += `</text>`;
+            body += toMarkup(shapeLabel(n, true));
           }
         }
 
@@ -3631,26 +3721,18 @@
           if (e.label) {
             const mx = (pts.x1 + pts.x2) / 2;
             const my = (pts.y1 + pts.y2) / 2;
-            const m = measureTextBox(e.label, 12);
+            const m = layoutText(e.label, 12);
             const pw = m.w;
             const ph = 22;
             body += `<rect x="${(mx - pw / 2).toFixed(2)}" y="${(my - ph / 2).toFixed(2)}" width="${pw}" height="${ph}" rx="11" fill="#FAFAFA" stroke="${color}" stroke-width="1.2"/>`;
-            body += `<text x="${mx.toFixed(2)}" y="${(my + 4).toFixed(2)}" text-anchor="middle" fill="${color}" font-size="12" font-weight="500" font-family="${FONT}">${escapeXml(e.label)}</text>`;
+            body += toMarkup(arrowLabel(e, mx, my, true));
           }
         }
 
         // Text Nodes
         for (const n of state.nodes) {
           if (n.type !== 'text' || !n.text) continue;
-          const color = n.color || DEFAULT_COLOR;
-          const lines = n.text.split('\n');
-          const lineH = 20.25;
-          body += `<text x="${n.x + 9}" y="${n.y + 20}" fill="${color}" font-size="15" font-weight="500" font-family="${FONT}">`;
-          lines.forEach((line, idx) => {
-            const dy = idx > 0 ? ` dy="${lineH}"` : '';
-            body += `<tspan x="${n.x + 9}"${dy}>${escapeXml(line || ' ')}</tspan>`;
-          });
-          body += `</text>`;
+          body += toMarkup(freeText(n, true));
         }
 
         return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" width="${vw}" height="${vh}">${body}</svg>`;
@@ -3673,7 +3755,7 @@
         // An SVG drawn as a picture cannot use the page's fonts, so it has to carry its own
         const res = await fetch('fonts/inter.woff2').catch(() => null);
         const font = res && res.ok ? await readAsDataURL(await res.blob()) : '';
-        const style = font ? `<style>@font-face{font-family:Inter;font-weight:400 600;src:url(${font}) format('woff2')}</style>` : '';
+        const style = font ? `<style>@font-face{font-family:Inter;font-weight:400 700;src:url(${font}) format('woff2')}</style>` : '';
         const img = new Image();
         img.src = await readAsDataURL(new Blob([markup.replace(/(<svg[^>]*>)/, (tag) => tag + style)], { type: 'image/svg+xml' }));
         await img.decode();

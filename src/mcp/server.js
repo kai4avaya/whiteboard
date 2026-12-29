@@ -36,7 +36,7 @@ One-off commands, for an AI (or person) with a terminal. Quote the link.
 
   Example JSON: {"agent":"Ada","add":[{"ref":"a","text":"API","color":"blue"},{"ref":"b","text":"Users","type":"ellipse"}],
                  "connect":[{"from":"b","to":"a","label":"HTTPS"}],"update":[{"id":"box_1","text":"New"}],"remove":["box_2"]}
-  Types: ${NODE_TYPES.join(', ')}. Colors: ${Object.keys(COLORS).join(', ')}. Leave out positions: layout is automatic.
+  Types: ${NODE_TYPES.join(', ')}. Colors: ${Object.keys(COLORS).join(', ')}. Leave out positions: layout is automatic. Text can use **bold**, *italic* and \`code\`. In type text also # headings, - bullets and links.
 
   --link <live link>             join this board right away (or WHITEBOARD_LINK)
   --name <name>                  how the agent appears on the board (or WHITEBOARD_AGENT_NAME)
