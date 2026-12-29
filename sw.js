@@ -4,7 +4,7 @@ const PREFIX = 'whiteboard-';
 const CACHE = PREFIX + 'v3';
 const SHELL = [
   './', 'tailwind.css', 'mobile.css', 'pwa.js', 'collab.js', 'convert.js', 'manifest.webmanifest',
-  'fonts/inter.woff2', 'fonts/jetbrains-mono.woff2',
+  'fonts/inter.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];

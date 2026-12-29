@@ -39,7 +39,11 @@
     }
 
     .font-mono-sys {
-      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    textarea.font-mono-sys {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; /* code */
     }
 
     #canvas-container {
@@ -89,13 +93,11 @@
     #inline-editor.mode-edge {
       background: #FAFAFA; /* hides the arrow behind the text */
       text-align: center;
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
       padding: 0;
       border-radius: 9999px;
     }
 
     #inline-editor.mode-box {
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
       font-weight: 500;
       text-align: center;
       background: rgba(250, 250, 250, 0.92);
@@ -199,7 +201,6 @@
       right: 3px;
       font-size: 8.5px;
       line-height: 1;
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
       opacity: 0.55;
       pointer-events: none;
     }
@@ -730,6 +731,8 @@
       const DEFAULT_COLOR = COLORS[0].hex;
       const MIN_SCALE = 0.2;
       const MAX_SCALE = 4.0;
+      const FONT = 'Inter, system-ui, sans-serif';
+      const LABEL_SIZE = 14; // text in shapes
       const DEFAULT_BOX_W = 160;
       const DEFAULT_BOX_H = 74;
       const SPAWN_GAP = 90;
@@ -1023,9 +1026,9 @@
       // =========================================================================
       // 6. GEOMETRY, TEXT METRICS & PERIMETER ROUTING
       // =========================================================================
-      function measureTextBox(text, fontSize = 15, fontFamily = 'Inter, system-ui, sans-serif') {
+      function measureTextBox(text, fontSize = 15) {
         const lines = (text || ' ').split('\n');
-        measureCtx.font = `500 ${fontSize}px ${fontFamily}`;
+        measureCtx.font = `500 ${fontSize}px ${FONT}`;
         let maxW = 28;
         for (const line of lines) {
           maxW = Math.max(maxW, measureCtx.measureText(line || ' ').width);
@@ -1042,7 +1045,7 @@
         if (node.type === 'box' || node.type === 'diamond' || node.type === 'ellipse') {
           return { x: node.x, y: node.y, w: node.w, h: node.h };
         }
-        const m = measureTextBox(node.text || 'Text', 15, 'Inter, system-ui, sans-serif');
+        const m = measureTextBox(node.text || 'Text', 15);
         return { x: node.x, y: node.y, w: m.w, h: m.h };
       }
 
@@ -1160,7 +1163,7 @@
         let halfW = Math.max(min, node.w * 0.25);
         let halfH = Math.max(min, node.h * 0.22);
         if (node.text) {
-          const label = measureTextBox(node.text, 13.5, 'JetBrains Mono, ui-monospace, monospace');
+          const label = measureTextBox(node.text, LABEL_SIZE);
           halfW = Math.max(halfW, label.w / 2);
           halfH = Math.max(halfH, node.text.split('\n').length * 9 + 4);
         }
@@ -1311,16 +1314,16 @@
 
           if (node.text && !isEditing) {
             const lines = node.text.split('\n');
-            const lineH = 18;
-            const startY = node.y + node.h / 2 - ((lines.length - 1) * lineH) / 2 + 4.5;
+            const lineH = LABEL_SIZE * 1.35; // as in the editor
+            const startY = node.y + node.h / 2 - ((lines.length - 1) * lineH) / 2 + 5;
             const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
             textEl.setAttribute('x', node.x + node.w / 2);
             textEl.setAttribute('y', startY);
             textEl.setAttribute('text-anchor', 'middle');
             textEl.setAttribute('fill', color);
-            textEl.setAttribute('font-size', '13.5');
+            textEl.setAttribute('font-size', LABEL_SIZE);
             textEl.setAttribute('font-weight', '500');
-            textEl.setAttribute('font-family', 'JetBrains Mono, ui-monospace, monospace');
+            textEl.setAttribute('font-family', FONT);
             lines.forEach((line, idx) => {
               const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
               tspan.setAttribute('x', node.x + node.w / 2);
@@ -1447,7 +1450,7 @@
           if (edge.label && !isEditing) {
             const mx = (pts.x1 + pts.x2) / 2;
             const my = (pts.y1 + pts.y2) / 2;
-            const m = measureTextBox(edge.label, 12, 'JetBrains Mono, ui-monospace, monospace');
+            const m = measureTextBox(edge.label, 12);
             const pw = m.w;
             const ph = 22;
 
@@ -1470,7 +1473,7 @@
             txt.setAttribute('fill', color);
             txt.setAttribute('font-size', '12');
             txt.setAttribute('font-weight', '500');
-            txt.setAttribute('font-family', 'JetBrains Mono, ui-monospace, monospace');
+            txt.setAttribute('font-family', FONT);
             txt.textContent = edge.label;
             txt.style.pointerEvents = 'none';
             g.appendChild(txt);
@@ -1514,7 +1517,7 @@
             textEl.setAttribute('fill', color);
             textEl.setAttribute('font-size', '15');
             textEl.setAttribute('font-weight', '500');
-            textEl.setAttribute('font-family', 'Inter, system-ui, sans-serif');
+            textEl.setAttribute('font-family', FONT);
             lines.forEach((line, idx) => {
               const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
               tspan.setAttribute('x', b.x + 9);
@@ -1780,8 +1783,6 @@
       // =========================================================================
       // 9. INLINE TEXT EDITING
       // =========================================================================
-      const LABEL_FONT = 'JetBrains Mono, ui-monospace, monospace';
-
       function autoSizeEditor() {
         const scale = state.viewport.scale;
         if (inlineEditor.classList.contains('mode-text')) {
@@ -1799,13 +1800,13 @@
         }
         if (inlineEditor.classList.contains('mode-edge')) {
           // Same size as the finished label
-          const m = measureTextBox(inlineEditor.value || inlineEditor.placeholder, 12, 'JetBrains Mono, ui-monospace, monospace');
+          const m = measureTextBox(inlineEditor.value || inlineEditor.placeholder, 12);
           inlineEditor.style.width = `${m.w * scale + 2}px`;
           inlineEditor.style.height = `${22 * scale}px`;
           inlineEditor.style.lineHeight = `${22 * scale}px`;
           return;
         }
-        inlineEditor.style.width = `${Math.max(56, measureTextBox(inlineEditor.value || inlineEditor.placeholder, 13.5, LABEL_FONT).w) * scale}px`;
+        inlineEditor.style.width = `${Math.max(56, measureTextBox(inlineEditor.value || inlineEditor.placeholder, LABEL_SIZE).w) * scale}px`;
         inlineEditor.style.height = 'auto';
         inlineEditor.style.height = `${inlineEditor.scrollHeight}px`;
         const node = editing && getNodeById(editing.id);
@@ -1818,7 +1819,7 @@
       // The size a shape needs to hold its label, never smaller than w x h
       function sizeForLabel(type, w, h, text) {
         if (!text.trim()) return { w, h };
-        const m = measureTextBox(text, 13.5, LABEL_FONT);
+        const m = measureTextBox(text, LABEL_SIZE);
         const textW = m.w + 14;
         const textH = text.split('\n').length * m.lineH + 14;
         // Only the middle of a diamond or an ellipse is wide enough for text
@@ -1853,7 +1854,7 @@
         if (!item) return;
 
         if (growAnchor === undefined) growAnchor = item.type === 'text' ? 0 : 0.5;
-        editing = { kind, id, growAnchor, grown: { w: 0, h: 0 } };
+        editing = { kind, id, growAnchor, grown: { w: 0, h: 0 }, since: performance.now() };
         setSingleSelection(kind, id);
         render();
 
@@ -1870,7 +1871,7 @@
           inlineEditor.style.left = `${pos.x}px`;
           inlineEditor.style.top = `${pos.y}px`;
           inlineEditor.style.fontSize = `${15 * scale}px`;
-          inlineEditor.style.fontFamily = 'Inter, system-ui, sans-serif';
+          inlineEditor.style.fontFamily = FONT;
           inlineEditor.style.fontWeight = '500';
           inlineEditor.style.transform = 'none';
           inlineEditor.value = item.text || '';
@@ -1880,8 +1881,8 @@
           const center = worldToScreen(item.x + item.w / 2, item.y + item.h / 2);
           inlineEditor.style.left = `${center.x}px`;
           inlineEditor.style.top = `${center.y}px`;
-          inlineEditor.style.fontSize = `${13.5 * scale}px`;
-          inlineEditor.style.fontFamily = 'JetBrains Mono, ui-monospace, monospace';
+          inlineEditor.style.fontSize = `${LABEL_SIZE * scale}px`;
+          inlineEditor.style.fontFamily = FONT;
           inlineEditor.style.fontWeight = '500';
           inlineEditor.style.transform = 'translate(-50%, -50%)';
           inlineEditor.value = item.text || '';
@@ -1893,7 +1894,7 @@
           inlineEditor.style.left = `${mid.x}px`;
           inlineEditor.style.top = `${mid.y}px`;
           inlineEditor.style.fontSize = `${12 * scale}px`;
-          inlineEditor.style.fontFamily = 'JetBrains Mono, ui-monospace, monospace';
+          inlineEditor.style.fontFamily = FONT;
           inlineEditor.style.fontWeight = '500';
           inlineEditor.style.transform = 'translate(-50%, -50%)';
           inlineEditor.value = item.label || '';
@@ -1919,6 +1920,7 @@
         updateFloatingHeader();
       }
       if (window.visualViewport) window.visualViewport.addEventListener('resize', keepEditorVisible);
+      document.fonts.ready.then(() => render()); // widths measured before the font arrived are off
 
       function dropEmptyText(id) {
         state.nodes = state.nodes.filter(n => n.id !== id);
@@ -2268,6 +2270,8 @@
       // The mousedown that follows a tap would otherwise steal focus and close the editor
       svg.addEventListener('mousedown', (e) => e.preventDefault());
       floatingHeader.addEventListener('mousedown', (e) => e.preventDefault());
+      // The double-tap that opens the editor would also select a word in it, and typing would replace that word
+      inlineEditor.addEventListener('mousedown', (e) => { if (editing && performance.now() - editing.since < 400) e.preventDefault(); });
 
       svg.addEventListener('pointerdown', (e) => {
         if (e.button === 2) return;
@@ -3459,7 +3463,7 @@
           maxX = Math.max(maxX, pts.x1, pts.x2);
           maxY = Math.max(maxY, pts.y1, pts.y2);
           if (e.label) {
-            const half = measureTextBox(e.label, 12, 'JetBrains Mono, ui-monospace, monospace').w / 2;
+            const half = measureTextBox(e.label, 12).w / 2;
             const mx = (pts.x1 + pts.x2) / 2;
             const my = (pts.y1 + pts.y2) / 2;
             minX = Math.min(minX, mx - half);
@@ -3496,9 +3500,9 @@
           }
           if (n.text) {
             const lines = n.text.split('\n');
-            const lineH = 18;
-            const startY = n.y + n.h / 2 - ((lines.length - 1) * lineH) / 2 + 4.5;
-            body += `<text x="${n.x + n.w / 2}" y="${startY}" text-anchor="middle" fill="${color}" font-size="13.5" font-weight="500" font-family="JetBrains Mono, ui-monospace, monospace">`;
+            const lineH = LABEL_SIZE * 1.35; // as in the editor
+            const startY = n.y + n.h / 2 - ((lines.length - 1) * lineH) / 2 + 5;
+            body += `<text x="${n.x + n.w / 2}" y="${startY}" text-anchor="middle" fill="${color}" font-size="${LABEL_SIZE}" font-weight="500" font-family="${FONT}">`;
             lines.forEach((line, idx) => {
               const dy = idx > 0 ? ` dy="${lineH}"` : '';
               body += `<tspan x="${n.x + n.w / 2}"${dy}>${escapeXml(line || ' ')}</tspan>`;
@@ -3536,11 +3540,11 @@
           if (e.label) {
             const mx = (pts.x1 + pts.x2) / 2;
             const my = (pts.y1 + pts.y2) / 2;
-            const m = measureTextBox(e.label, 12, 'JetBrains Mono, ui-monospace, monospace');
+            const m = measureTextBox(e.label, 12);
             const pw = m.w;
             const ph = 22;
             body += `<rect x="${(mx - pw / 2).toFixed(2)}" y="${(my - ph / 2).toFixed(2)}" width="${pw}" height="${ph}" rx="11" fill="#FAFAFA" stroke="${color}" stroke-width="1.2"/>`;
-            body += `<text x="${mx.toFixed(2)}" y="${(my + 4).toFixed(2)}" text-anchor="middle" fill="${color}" font-size="12" font-weight="500" font-family="JetBrains Mono, ui-monospace, monospace">${escapeXml(e.label)}</text>`;
+            body += `<text x="${mx.toFixed(2)}" y="${(my + 4).toFixed(2)}" text-anchor="middle" fill="${color}" font-size="12" font-weight="500" font-family="${FONT}">${escapeXml(e.label)}</text>`;
           }
         }
 
@@ -3550,7 +3554,7 @@
           const color = n.color || DEFAULT_COLOR;
           const lines = n.text.split('\n');
           const lineH = 20.25;
-          body += `<text x="${n.x + 9}" y="${n.y + 20}" fill="${color}" font-size="15" font-weight="500" font-family="Inter, system-ui, sans-serif">`;
+          body += `<text x="${n.x + 9}" y="${n.y + 20}" fill="${color}" font-size="15" font-weight="500" font-family="${FONT}">`;
           lines.forEach((line, idx) => {
             const dy = idx > 0 ? ` dy="${lineH}"` : '';
             body += `<tspan x="${n.x + 9}"${dy}>${escapeXml(line || ' ')}</tspan>`;

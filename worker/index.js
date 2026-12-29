@@ -27,6 +27,16 @@ const HEADERS = {
 };
 const reply = (text, status = 200) => new Response(`${text}\n`, { status, headers: HEADERS });
 
+// The same text as a web page, because the page readers of some chat AIs refuse anything else
+const escape = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const page = text => new Response(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Live whiteboard</title></head>
+<body><pre style="white-space:pre-wrap">${escape(text)}</pre></body></html>
+`, { headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } });
+// These read plain text well, and a command line has no use for a web page
+const READS_TEXT = /gpt|openai|oai-|claude|anthropic|gemini|google|^(curl|wget|httpie|python|node|undici|go-http|okhttp|axios)|powershell\//i;
+const wantsPlainText = headers => READS_TEXT.test(headers.get('User-Agent') || '') || /^text\/plain/i.test(headers.get('Accept') || '');
+
 async function addressOf(token) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
   return btoa(String.fromCharCode(...digest.subarray(0, 16))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -62,8 +72,9 @@ export default {
     }
     if (changes && changes.length > MAX_CHANGES) return reply('Nothing was changed: too much at once.', 413);
     const { status, text } = await board.ask(changes === null ? 'read' : 'edit', changes);
-    // Many AI tools hide the text of a failed GET, and the text is what explains the problem
-    return reply(text, request.method === 'GET' ? 200 : status);
+    if (request.method === 'POST') return reply(text, status);
+    // Always 200: many AI tools hide the text of a failed GET, and the text is what explains the problem
+    return wantsPlainText(request.headers) ? reply(text) : page(text);
   },
 };
 
