@@ -82,7 +82,9 @@ function createSession({ room: roomId, key, doc: saved, fresh }) {
   let cursor = null;
   let problem = '';
 
-  const fields = item => Object.fromEntries(Object.entries(item).filter(([k, v]) => k !== 'id' && v !== undefined).map(([k, v]) => [k, JSON.stringify(v)]));
+  // Picture data is long and never changes in part, so it stays as it is
+  const fields = item => Object.fromEntries(Object.entries(item).filter(([k, v]) => k !== 'id' && v !== undefined).map(([k, v]) => [k, k === 'src' ? v : JSON.stringify(v)]));
+  const value = (k, v) => (k === 'src' ? v : JSON.parse(v));
 
   // App -> document: write only the fields that changed here
   function push() {
@@ -105,12 +107,12 @@ function createSession({ room: roomId, key, doc: saved, fresh }) {
               map.forEach(m => { order = Math.max(order, m.get('order') || 0); });
             }
             const entry = new Y.Map();
-            for (const k in now) entry.set(k, JSON.parse(now[k]));
+            for (const k in now) entry.set(k, value(k, now[k]));
             entry.set('order', ++order);
             map.set(item.id, entry);
           } else {
             const entry = map.get(item.id); // missing if someone just deleted it
-            if (entry) for (const k in now) if (now[k] !== before[k]) entry.set(k, JSON.parse(now[k]));
+            if (entry) for (const k in now) if (now[k] !== before[k]) entry.set(k, value(k, now[k]));
           }
           last[kind].set(item.id, now);
         }
@@ -571,9 +573,22 @@ async function applyLink(answer) {
 }
 
 async function copyLinkUrl() {
-  const { name, nodes, edges } = host.board();
+  const board = host.board();
+  // Pictures are far too large for a link. Arrows to them stay where they are.
+  const pictures = new Set(board.nodes.filter(n => n.type === 'image').map(n => n.id));
+  const nodes = board.nodes.filter(n => !pictures.has(n.id));
+  const edges = board.edges.map(e => {
+    if (!pictures.has(e.fromId) && !pictures.has(e.toId)) return e;
+    const at = host.edgeEnds(e);
+    return {
+      ...e,
+      ...(pictures.has(e.fromId) && { fromId: null, fromPt: { x: at.x1, y: at.y1 } }),
+      ...(pictures.has(e.toId) && { toId: null, toPt: { x: at.x2, y: at.y2 } }),
+    };
+  });
+  const { name } = board;
   const bytes = await pipe(new TextEncoder().encode(JSON.stringify({ name, nodes, edges })), new CompressionStream('deflate-raw'));
-  return `${location.origin}${location.pathname}#copy=${toBase64Url(bytes)}`;
+  return { url: `${location.origin}${location.pathname}#copy=${toBase64Url(bytes)}`, pictures: pictures.size };
 }
 
 // ---------------------------------------------------------------- UI
@@ -672,8 +687,9 @@ $('ai-apply').addEventListener('click', () => {
 $('share-copy').addEventListener('click', e => shareUrl(e.currentTarget, session.link()));
 $('share-snapshot').addEventListener('click', async e => {
   const button = e.currentTarget;
-  const url = await copyLinkUrl();
-  if (url.length > 8000) host.showToast('Large board: some chat apps cut long links. Export JSON is safer.');
+  const { url, pictures } = await copyLinkUrl();
+  if (pictures) host.showToast('Pictures do not fit in this link. Share live or export JSON to include them.');
+  else if (url.length > 8000) host.showToast('Large board: some chat apps cut long links. Export JSON is safer.');
   shareUrl(button, url);
 });
 $('share-name').addEventListener('input', e => {

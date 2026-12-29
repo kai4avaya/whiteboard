@@ -102,7 +102,7 @@ const escape = text => text.trim()
 /** Returns { code, skipped }, where skipped counts arrows that do not connect two items. */
 export function toMermaid({ nodes, edges }) {
   const area = b => b.w * b.h;
-  const items = nodes.map((node, i) => ({ node, id: `n${i + 1}`, box: boundsOf(node), title: [plain(node.text || '', node.type === 'text')], kids: [], parent: null, used: false }));
+  const items = nodes.map((node, i) => ({ node, id: `n${i + 1}`, box: boundsOf(node), title: [node.type === 'image' ? 'Image' : plain(node.text || '', node.type === 'text')], kids: [], parent: null, used: false }));
   const byNode = new Map(items.map(i => [i.node.id, i]));
 
   // Arrow ends that were left just beside a shape still count as connected to it

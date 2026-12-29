@@ -207,6 +207,9 @@ export class AgentBoard {
     remove.forEach(id => known.has(id) || problems.push(`remove: no item ${JSON.stringify(id)}`));
     connect.forEach(c => { needNode(c.from, 'connect.from'); needNode(c.to, 'connect.to'); });
     update.forEach(u => (known.has(u.id) && !gone.has(u.id)) || problems.push(`update: no item ${JSON.stringify(u.id)}`));
+    update.forEach(u => {
+      if (known.get(u.id)?.type === 'image' && (u.type || u.text !== undefined)) problems.push(`update: ${u.id} is a picture, so it has no text or other type. Add a text item next to it instead`);
+    });
     tidy.forEach(id => needNode(id, 'arrange'));
     if (problems.length) throw new BoardError(`Nothing was changed. ${problems.slice(0, 10).join('; ')}. Use read_board for current ids.`);
 
@@ -275,7 +278,13 @@ export class AgentBoard {
         set('text', label);
         set('x', u.x);
         set('y', u.y);
-        if (type !== 'text' && (u.text !== undefined || u.type || u.width || u.height)) {
+        if (type === 'image') {
+          if (u.width || u.height) {
+            const scale = u.width ? u.width / item.w : u.height / item.h;
+            set('w', item.w * scale);
+            set('h', item.h * scale);
+          }
+        } else if (type !== 'text' && (u.text !== undefined || u.type || u.width || u.height)) {
           const auto = sizeFor(type, label);
           set('w', u.width || Math.max(item.w || 0, auto.w));
           set('h', u.height || Math.max(item.h || 0, auto.h));

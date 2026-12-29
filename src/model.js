@@ -9,8 +9,24 @@ export const color = v => (/^#[0-9a-f]{6}$/i.test(v) ? v : '#1E293B');
 const point = p => (p && num(p.x) && num(p.y) ? { x: p.x, y: p.y } : null);
 export const refId = v => (typeof v === 'string' && v ? v : null);
 
+// A picture carries its data. Checking a long one takes time, so remember the good ones.
+const MAX_PICTURE = 600_000;
+const pictures = new Set();
+function picture(src) {
+  if (pictures.has(src)) return true;
+  if (typeof src !== 'string' || src.length > MAX_PICTURE || !/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(src)) return false;
+  if (pictures.size > 100) pictures.clear();
+  pictures.add(src);
+  return true;
+}
+
 export function cleanNode(id, n) {
-  if (!n || !NODE_TYPES.includes(n.type) || !num(n.x) || !num(n.y)) return null;
+  if (!n || !num(n.x) || !num(n.y)) return null;
+  if (n.type === 'image') {
+    if (!picture(n.src) || !num(n.w) || !num(n.h) || n.w <= 0 || n.h <= 0) return null;
+    return { id, type: 'image', x: n.x, y: n.y, w: n.w, h: n.h, text: '', color: color(n.color), src: n.src };
+  }
+  if (!NODE_TYPES.includes(n.type)) return null;
   const out = { id, type: n.type, x: n.x, y: n.y, text: str(n.text, 20000), color: color(n.color) };
   if (n.type !== 'text' || (num(n.w) && num(n.h))) {
     out.w = num(n.w) && n.w > 0 ? n.w : 160;
