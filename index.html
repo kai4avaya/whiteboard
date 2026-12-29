@@ -417,17 +417,19 @@
         </svg>
         <span id="share-badge" hidden></span>
       </button>
-      <button id="btn-undo" title="Undo (U or Ctrl/Cmd+Z)" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
+      <button id="btn-undo" title="Undo (U or Ctrl/Cmd+Z)" class="relative p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9l5-5" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M20 20v-7a4 4 0 00-4-4H4" />
         </svg>
+        <span class="tool-key">U</span>
       </button>
-      <button id="btn-redo" title="Redo (Shift+U or Ctrl/Cmd+Shift+Z)" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
+      <button id="btn-redo" title="Redo (Shift+U or Ctrl/Cmd+Shift+Z)" class="relative p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 14l5-5-5-5" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 20v-7a4 4 0 014-4h12" />
         </svg>
+        <span class="tool-key">⇧U</span>
       </button>
       <div class="desktop-only w-px h-4 bg-slate-200 mx-0.5"></div>
       <button id="btn-export" title="Export" aria-label="Export" aria-expanded="false" aria-controls="export-menu" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
