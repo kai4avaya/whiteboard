@@ -22,8 +22,9 @@
   .only-touch { display: revert; }
   .only-mouse { display: none; }
   #top-left button, #top-right button { min-height: 44px; }
-  #top-right button { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
-  #top-right > div { padding: 0 4px; }
+  #top-right button { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  #top-right > .chrome-pill { padding: 0 4px; }
+  #top-left #btn-open-drawer { max-width: min(52vw, calc(100vw - 206px)); }
   #zoom-pill button { min-height: 40px; }
   #drawer-panel button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
   /* 16px stops iOS zooming the page on focus */

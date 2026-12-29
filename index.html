@@ -73,6 +73,39 @@
       box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
     }
 
+    /* Above the color bar while open */
+    #top-right:has(#export-menu:not([hidden])) { z-index: 60; }
+    #btn-export[aria-expanded="true"] { background: #F1F5F9; color: #0F172A; }
+
+    #export-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 232px;
+      padding: 6px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #FFFFFF;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+    }
+
+    #top-right #export-menu button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #1E293B;
+      cursor: pointer;
+    }
+
+    #top-right #export-menu button:hover,
+    #top-right #export-menu button:focus-visible { background: #F1F5F9; }
+    #export-menu span { font-size: 12px; font-weight: 400; color: #64748B; }
+
     /* Inline editor overlay */
     #inline-editor {
       position: fixed;
@@ -396,18 +429,20 @@
         </svg>
       </button>
       <div class="desktop-only w-px h-4 bg-slate-200 mx-0.5"></div>
-      <button id="btn-export-svg" title="Download SVG" class="desktop-only px-2.5 py-1.5 rounded-full text-xs font-mono-sys font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
-        SVG
-      </button>
-      <button id="btn-export-json" title="Download JSON" class="desktop-only px-2.5 py-1.5 rounded-full text-xs font-mono-sys font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
-        JSON
-      </button>
-      <button id="btn-export-mermaid" title="Export as Mermaid" class="desktop-only px-2.5 py-1.5 rounded-full text-xs font-mono-sys font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
-        Mermaid
+      <button id="btn-export" title="Export" aria-label="Export" aria-expanded="false" aria-controls="export-menu" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15" />
+        </svg>
       </button>
       <button id="btn-help" title="Keyboard & Touch Shortcuts (?)" class="desktop-only p-1.5 rounded-full text-xs font-mono-sys font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer w-7 h-7 flex items-center justify-center">
         ?
       </button>
+    </div>
+    <div id="export-menu" hidden>
+      <button id="btn-export-png">PNG<span>Picture</span></button>
+      <button id="btn-export-svg">SVG<span>Sharp at any size</span></button>
+      <button id="btn-export-json">JSON<span>Backup to reopen here</span></button>
+      <button id="btn-export-mermaid">Mermaid<span>Diagram as text</span></button>
     </div>
   </div>
 
@@ -622,12 +657,6 @@
         <input id="file-import-json" type="file" class="hidden" />
       </div>
       <button id="btn-paste-excalidraw" class="w-full py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 active:scale-[0.99] transition cursor-pointer">Paste from Excalidraw</button>
-      <div class="flex items-center gap-2">
-        <span class="text-xs text-slate-500">Export</span>
-        <button id="btn-drawer-svg" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">SVG</button>
-        <button id="btn-drawer-json" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">JSON</button>
-        <button id="btn-drawer-mermaid" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">Mermaid</button>
-      </div>
       <button class="js-install w-full py-2 px-3 bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 cursor-pointer" hidden>Install app</button>
       <p id="install-help" class="text-xs text-slate-600 leading-relaxed" hidden></p>
     </div>
@@ -3628,6 +3657,46 @@
         return JSON.stringify(state, null, 2);
       }
 
+      const readAsDataURL = (blob) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+
+      // The SVG export on white, at double size for sharp text
+      async function exportPNG() {
+        const markup = exportSVG();
+        // An SVG drawn as a picture cannot use the page's fonts, so it has to carry its own
+        const res = await fetch('fonts/inter.woff2').catch(() => null);
+        const font = res && res.ok ? await readAsDataURL(await res.blob()) : '';
+        const style = font ? `<style>@font-face{font-family:Inter;font-weight:400 600;src:url(${font}) format('woff2')}</style>` : '';
+        const img = new Image();
+        img.src = await readAsDataURL(new Blob([markup.replace(/(<svg[^>]*>)/, (tag) => tag + style)], { type: 'image/svg+xml' }));
+        await img.decode();
+
+        // Browsers refuse very large pictures, phones sooner than computers
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        const scale = Math.min(2, 16000 / Math.max(w, h), Math.sqrt((coarsePointer.matches ? 16e6 : 100e6) / (w * h)));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.floor(w * scale));
+        canvas.height = Math.max(1, Math.floor(h * scale));
+        const ctx = canvas.getContext('2d');
+        const draw = () => {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        };
+        draw();
+        // Safari can miss the font the first time
+        await new Promise(resolve => setTimeout(resolve, 100));
+        draw();
+        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!png) throw new Error('The picture could not be made');
+        return png;
+      }
+
       async function triggerDownload(filename, content, mime) {
         if (coarsePointer.matches && navigator.canShare) {
           const file = new File([content], filename, { type: mime.split(';')[0] });
@@ -3982,12 +4051,27 @@
       btnRedo.addEventListener('click', redo);
       btnZoomReset.addEventListener('click', fitOrResetView);
 
-      document.getElementById('btn-export-svg').addEventListener('click', () => {
-        window.wb.downloadSVG();
-      });
-      document.getElementById('btn-export-json').addEventListener('click', () => {
-        window.wb.downloadJSON();
-      });
+      // Export menu
+      const btnExport = document.getElementById('btn-export');
+      const exportMenu = document.getElementById('export-menu');
+      function showExportMenu(open) {
+        exportMenu.hidden = !open;
+        btnExport.setAttribute('aria-expanded', open);
+      }
+      btnExport.addEventListener('click', () => showExportMenu(exportMenu.hidden));
+      exportMenu.addEventListener('click', () => showExportMenu(false));
+      window.addEventListener('pointerdown', (e) => {
+        if (!exportMenu.hidden && !exportMenu.contains(e.target) && !btnExport.contains(e.target)) showExportMenu(false);
+      }, true);
+      window.addEventListener('keydown', (e) => {
+        if (exportMenu.hidden || e.key !== 'Escape') return;
+        e.stopPropagation();
+        showExportMenu(false);
+        btnExport.focus();
+      }, true);
+      document.getElementById('btn-export-png').addEventListener('click', () => window.wb.downloadPNG());
+      document.getElementById('btn-export-svg').addEventListener('click', () => window.wb.downloadSVG());
+      document.getElementById('btn-export-json').addEventListener('click', () => window.wb.downloadJSON());
 
       window.addEventListener('resize', () => {
         updateFloatingHeader();
@@ -4010,7 +4094,6 @@
         mermaidDialog.showModal();
       }
       document.getElementById('btn-export-mermaid').addEventListener('click', openMermaid);
-      document.getElementById('btn-drawer-mermaid').addEventListener('click', openMermaid);
       document.getElementById('mermaid-close').addEventListener('click', () => mermaidDialog.close());
       mermaidDialog.addEventListener('click', (e) => { if (e.target === mermaidDialog) mermaidDialog.close(); });
       document.getElementById('mermaid-download').addEventListener('click', () => {
@@ -4026,9 +4109,6 @@
           mermaidCode.select(); // clipboard blocked: leave it ready to copy by hand
         }
       });
-
-      document.getElementById('btn-drawer-svg').addEventListener('click', () => window.wb.downloadSVG());
-      document.getElementById('btn-drawer-json').addEventListener('click', () => window.wb.downloadJSON());
 
       // Phones can kill a backgrounded app without warning, so save right away
       document.addEventListener('visibilitychange', () => {
@@ -4116,6 +4196,20 @@
             return;
           }
           triggerDownload(`${safeSlug(state.name)}.svg`, exportSVG(), 'image/svg+xml;charset=utf-8');
+        },
+        downloadPNG: async () => {
+          finishEditing(true);
+          if (state.nodes.length + state.edges.length === 0) {
+            showToast('Add some shapes first');
+            return;
+          }
+          const name = `${safeSlug(state.name)}.png`;
+          try {
+            await triggerDownload(name, await exportPNG(), 'image/png');
+          } catch (err) {
+            console.error(err);
+            showToast('Could not make the picture. Try SVG.');
+          }
         },
         downloadJSON: () => {
           triggerDownload(`${safeSlug(state.name)}.json`, exportJSON(), 'application/json;charset=utf-8');
