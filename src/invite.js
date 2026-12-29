@@ -32,6 +32,17 @@ THE BOARD NOW
 ${shorten(listing, MAX_WEB_LISTING)}`;
 }
 
+/** The share link with a note, because chat AIs often assume that a whiteboard link is an app they cannot open. */
+export function messageForAI(url) {
+  return `Work with me on my live whiteboard. Use your web browsing or URL tool to open this link. It is a plain text page, not an app. It shows what is on the board and explains how to change it by opening another link:
+
+${url}?t=${Date.now().toString(36)}
+
+Open it now, and do not guess what is on the board. Make the changes I ask for yourself, by opening the edit links you build from those instructions. If a link fails, tell me the exact error.
+
+What I want: `;
+}
+
 export function invitation({ link, listing, web }) {
   return `Please work with me on my live whiteboard. You do not need to open anything: the whole board is at the end of this message as text, and you can change it by answering with JSON. So do not reply that you cannot open links or live apps. If I have not said what I want yet, tell me briefly what is on the board and ask.
 Link: ${link}

@@ -20,7 +20,7 @@ To install it, use the install icon in the address bar on a computer, **Install 
 
 ## Invite any AI
 
-Give the AI the same link you give people, along with what you want.
+Give the AI the same link you give people. **Copy link with a note for an AI** adds a short explanation, because chat AIs often assume that a whiteboard is an app they cannot open. Then add what you want.
 
 - **An AI that can open web pages** gets the live board as text, with instructions for changing it through plain web requests (GET or POST).
 - **An AI that can run commands** can also join directly, like a person's browser does. It needs Node.js 22 or newer, and git.

@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { joinRoom } from 'trystero';
 import { APP_ID, num, str, color, refId, cleanNode, cleanEdge, parseRoom } from './model.js';
 import { AgentBoard, BoardError, parseChanges } from './agents.js';
-import { invitation, readAnswer, webPage } from './invite.js';
+import { invitation, messageForAI, readAnswer, webPage } from './invite.js';
 import { openWebLink } from './web.js';
 
 const host = window.wbHost;
@@ -637,6 +637,14 @@ $('share-start').addEventListener('click', startSession);
 $('share-stop').addEventListener('click', () => {
   host.setSession(null);
   renderShare();
+});
+// Optional, because a browser can briefly pair a cached older page with this newer script
+$('ai-copy')?.addEventListener('click', async e => {
+  const button = e.currentTarget;
+  const { web } = session;
+  await web.ready;
+  const link = session.link();
+  shareUrl(button, link, web.failed ? invitation({ link, listing: session.listing(), web: '' }) : messageForAI(web.url));
 });
 $('ai-invite').addEventListener('click', async e => {
   const button = e.currentTarget;
