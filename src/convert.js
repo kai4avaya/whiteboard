@@ -8,8 +8,12 @@ const SHAPES = { rectangle: 'box', diamond: 'diamond', ellipse: 'ellipse', image
 // ---------------------------------------------------------------- Excalidraw
 export const isExcalidraw = data => !!data && Array.isArray(data.elements) && (/^excalidraw/.test(data.type) || !Array.isArray(data.nodes));
 
-/** Returns { nodes, edges, skipped }, where skipped counts drawings that have no equivalent here. */
-export function fromExcalidraw(data) {
+/**
+ * Returns { nodes, edges, skipped }, where skipped counts drawings that have no equivalent here.
+ * `onBoard(id)` tells whether a shape that is not in `data` is already on the board, so that
+ * arrows copied without their shapes can stay attached.
+ */
+export function fromExcalidraw(data, onBoard = () => false) {
   const elements = data.elements.filter(e => e && !e.isDeleted && typeof e.id === 'string');
   const byId = new Map(elements.map(e => [e.id, e]));
   const labels = new Map();
@@ -50,6 +54,7 @@ export function fromExcalidraw(data) {
       const at = p => ({ x: e.x + p[0], y: e.y + p[1] });
       const end = binding => {
         const target = byId.get(binding?.elementId);
+        if (!target && binding && onBoard(binding.elementId)) return binding.elementId;
         // An arrow attached to a label belongs to the shape around it
         const id = target?.type === 'text' && labels.has(target.containerId) ? target.containerId : target?.id;
         const t = byId.get(id)?.type;
@@ -62,7 +67,7 @@ export function fromExcalidraw(data) {
       // other end. Leave that end where it was drawn.
       if (from && to && from !== to) {
         const [a, b] = [byId.get(from), byId.get(to)];
-        if (contains(a, b)) from = null;
+        if (!a || !b) { /* one is only on the board */ } else if (contains(a, b)) from = null;
         else if (contains(b, a)) to = null;
       }
       if (e.type === 'line' && !from && !to && e.points.length > 2) {

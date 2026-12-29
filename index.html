@@ -615,6 +615,7 @@
         </button>
         <input id="file-import-json" type="file" class="hidden" />
       </div>
+      <button id="btn-paste-excalidraw" class="w-full py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 active:scale-[0.99] transition cursor-pointer">Paste from Excalidraw</button>
       <div class="flex items-center gap-2">
         <span class="text-xs text-slate-500">Export</span>
         <button id="btn-drawer-svg" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 cursor-pointer">SVG</button>
@@ -3017,19 +3018,10 @@
           return;
         }
         if (mod && key === 'c') {
-          if (getSelectionCount() > 0) {
-            e.preventDefault();
-            copySelection();
-          }
-          return;
+          if (getSelectionCount() > 0) copySelection();
+          return; // the 'copy' event follows
         }
-        if (mod && key === 'v') {
-          if (clipboard) {
-            e.preventDefault();
-            pasteClipboard();
-          }
-          return;
-        }
+        if (mod && key === 'v') return; // the 'paste' event follows
         if (mod && key === '0') {
           e.preventDefault();
           fitOrResetView();
@@ -3365,9 +3357,78 @@
         scheduleSave();
       }
 
-      function pasteClipboard() {
-        if (!clipboard) return;
-        pasteFromData(clipboard, 24);
+      // The system clipboard holds whatever was copied last, here or in another app
+      const typingElsewhere = () => editing || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) || document.querySelector('dialog[open]');
+      document.addEventListener('copy', (e) => {
+        if (typingElsewhere() || !clipboard || getSelectionCount() === 0) return;
+        e.preventDefault();
+        e.clipboardData.setData('text/plain', JSON.stringify({ type: 'whiteboard/clipboard', ...clipboard }));
+      });
+      document.addEventListener('paste', (e) => {
+        if (typingElsewhere()) return;
+        if (!pasteExcalidraw(e.clipboardData.getData('text/plain')) && clipboard) pasteFromData(clipboard, 24);
+        e.preventDefault();
+      });
+
+      function parseExcalidraw(text) {
+        if (!/^\s*\{/.test(text) || !text.includes('"excalidraw')) return null;
+        try {
+          const data = JSON.parse(text);
+          return /^excalidraw/.test(data.type) && window.wbConvert.isExcalidraw(data) ? data : null;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      // Shapes keep their Excalidraw ids, so pasting a drawing again updates it in place.
+      // Returns false if the text is not from Excalidraw.
+      function pasteExcalidraw(text) {
+        const data = parseExcalidraw(text);
+        if (!data) return false;
+        const onBoard = new Map([...state.nodes, ...state.edges].map(i => [i.id, i]));
+        const { nodes, edges, skipped } = window.wbConvert.fromExcalidraw(data, id => !!getNodeById(id));
+        const items = [...nodes, ...edges];
+        const left = skipped ? `. ${skipped} drawing${skipped === 1 ? '' : 's'} not supported` : '';
+        if (items.length === 0) {
+          showToast(`Nothing to paste from Excalidraw${left}`);
+          return true;
+        }
+
+        // Where the drawing goes: same place as last time, even if a few shapes were moved here since
+        const corner = i => (i.fromPt ? i.fromPt : i);
+        const known = items.filter(i => onBoard.has(i.id));
+        const loose = known.filter(i => !i.fromPt || !i.fromId);
+        const middle = list => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+        let dx = 0;
+        let dy = 0;
+        if (loose.length) {
+          dx = middle(loose.map(i => corner(onBoard.get(i.id)).x - corner(i).x));
+          dy = middle(loose.map(i => corner(onBoard.get(i.id)).y - corner(i).y));
+        } else if (!known.length && state.nodes.length) {
+          // First time, next to what is already there
+          const now = state.nodes.map(getNodeBounds);
+          const points = nodes.length ? nodes : edges.map(corner);
+          dx = Math.max(...now.map(b => b.x + b.w)) + 120 - Math.min(...points.map(q => q.x));
+          dy = Math.min(...now.map(b => b.y)) - Math.min(...points.map(q => q.y));
+        }
+
+        pushHistory();
+        const put = (list, item) => {
+          const i = list.findIndex(o => o.id === item.id);
+          if (i < 0) list.push(item);
+          else list[i] = item;
+        };
+        const shift = pt => ({ x: pt.x + dx, y: pt.y + dy });
+        nodes.forEach(n => put(state.nodes, { ...n, ...shift(n) }));
+        edges.forEach(ed => put(state.edges, { ...ed, fromPt: shift(ed.fromPt), toPt: shift(ed.toPt) }));
+        selectedNodes = new Set(nodes.map(n => n.id));
+        selectedEdges = new Set(edges.map(ed => ed.id));
+        render();
+        scheduleSave();
+        if (!known.length) window.wb.fitView();
+        const added = items.length - known.length;
+        showToast((known.length ? `Updated ${known.length} from Excalidraw${added ? `, added ${added}` : ''}` : `Pasted ${added} from Excalidraw`) + left);
+        return true;
       }
 
       function duplicateSelection() {
@@ -3785,6 +3846,18 @@
       document.getElementById('btn-import-json').addEventListener('click', () => {
         fileImportInput.value = '';
         fileImportInput.click();
+      });
+
+      document.getElementById('btn-paste-excalidraw').addEventListener('click', async () => {
+        let text = '';
+        try {
+          text = await navigator.clipboard.readText();
+        } catch (err) {
+          showToast('Your browser did not allow pasting here. Close the menu and press Ctrl+V');
+          return;
+        }
+        if (pasteExcalidraw(text)) closeDrawer();
+        else showToast('First select your drawing in Excalidraw and copy it');
       });
 
       fileImportInput.addEventListener('change', (e) => {
