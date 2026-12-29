@@ -1234,6 +1234,8 @@
         return { x: cx + dx * t, y: cy + dy * t };
       }
 
+      const holds = (a, b) => b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
+
       // Dynamically resolve edge endpoints in real time based on current node positions/sizes
       function resolveEdgeEndpoints(edge) {
         const fromNode = edge.fromId ? getNodeById(edge.fromId) : null;
@@ -1254,6 +1256,19 @@
 
         if (fromNode) p1 = intersectPerimeter(fromNode, targetForFrom.x, targetForFrom.y, EDGE_PAD);
         if (toNode) p2 = intersectPerimeter(toNode, targetForTo.x, targetForTo.y, EDGE_PAD);
+
+        // Shapes that touch or overlap leave no room between them. Keep a short arrow, still pointing the same way.
+        if (fb && tb && !holds(fb, tb) && !holds(tb, fb)) {
+          const dx = targetForFrom.x - targetForTo.x;
+          const dy = targetForFrom.y - targetForTo.y;
+          const d = Math.hypot(dx, dy);
+          if (d > 1 && ((p2.x - p1.x) * dx + (p2.y - p1.y) * dy) / d < 14) {
+            const mx = (p1.x + p2.x) / 2;
+            const my = (p1.y + p2.y) / 2;
+            p1 = { x: mx - (dx / d) * 7, y: my - (dy / d) * 7 };
+            p2 = { x: mx + (dx / d) * 7, y: my + (dy / d) * 7 };
+          }
+        }
 
         return { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
       }
@@ -1922,8 +1937,10 @@
           inlineEditor.style.height = `${m.h * scale}px`;
           const node = editing && getNodeById(editing.id);
           if (node) {
-            const grown = (m.w - getNodeBounds(node).w) * editing.growAnchor;
-            inlineEditor.style.left = `${worldToScreen(node.x - grown, node.y).x}px`;
+            const b = getNodeBounds(node);
+            const pos = worldToScreen(node.x - (m.w - b.w) * editing.growAnchor, node.y - (m.h - b.h) * editing.growAnchorY);
+            inlineEditor.style.left = `${pos.x}px`;
+            inlineEditor.style.top = `${pos.y}px`;
           }
           return;
         }
@@ -1999,13 +2016,15 @@
         inlineEditor.style.fontSize = `${size * state.viewport.scale}px`;
       }
 
-      // growAnchor: which edge stays put as the item widens (0 left, 0.5 centre, 1 right)
+      // growAnchor: which edge stays put as the item widens (0 left, 0.5 centre, 1 right). growAnchorY: the same for free text getting taller.
       function startEditing(kind, id, growAnchor) {
         const item = kind === 'node' ? getNodeById(id) : getEdgeById(id);
         if (!item) return;
 
-        if (growAnchor === undefined) growAnchor = item.type === 'text' ? 0 : 0.5;
-        editing = { kind, id, growAnchor, grown: { w: 0, h: 0 }, since: performance.now() };
+        // Arrows aim at the middle of an item. Keep that in place while typing, or they would all swing round.
+        const linked = kind === 'node' && state.edges.some(e => e.fromId === id || e.toId === id);
+        if (growAnchor === undefined) growAnchor = item.type === 'text' && !linked ? 0 : 0.5;
+        editing = { kind, id, growAnchor, growAnchorY: linked ? 0.5 : 0, grown: { w: 0, h: 0 }, since: performance.now() };
         setSingleSelection(kind, id);
         render();
 
@@ -2075,7 +2094,7 @@
       function finishEditing(commit = true) {
         if (!editing) return;
         const edit = editing;
-        const { kind, id, growAnchor } = edit;
+        const { kind, id, growAnchor, growAnchorY } = edit;
         const rawVal = inlineEditor.value.trimEnd();
         const trimmed = rawVal.trim();
 
@@ -2092,10 +2111,14 @@
                 dropEmptyText(id);
               } else if (node.text !== rawVal) {
                 pushHistory();
-                const oldW = getNodeBounds(node).w;
+                const old = getNodeBounds(node);
                 node.text = rawVal;
                 growShape(edit, rawVal);
-                if (node.type === 'text') node.x -= (getNodeBounds(node).w - oldW) * growAnchor;
+                if (node.type === 'text') {
+                  const now = getNodeBounds(node);
+                  node.x -= (now.w - old.w) * growAnchor;
+                  node.y -= (now.h - old.h) * growAnchorY;
+                }
               }
             }
           } else if (kind === 'edge') {
