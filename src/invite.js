@@ -25,7 +25,7 @@ ${webHowTo(url)}
 Describe your changes as one JSON object, using only the keys you need:
 ${FORMAT}
 
-If you can only open links you were given, write the full edit address as a link in your answer, and the person can click it.
+If your tool refuses to open an edit address, write the complete address as a link in your answer, with parentheses percent-encoded too. The person can click it, and the changes appear on the board. To read the board again, ask the person for a fresh link if yours is refused.
 ${MANNERS}
 
 THE BOARD NOW
@@ -38,7 +38,7 @@ export function messageForAI(url) {
 
 ${url}?t=${Date.now().toString(36)}
 
-Open it now, and do not guess what is on the board. Make the changes I ask for yourself, by opening the edit links you build from those instructions. If a link fails, tell me the exact error.
+Open it now, and do not guess what is on the board. Make the changes I ask for yourself, by opening the edit links you build from those instructions. If your tool refuses to open an edit link, do not stop and do not make a copy of the board: put the complete edit link in your answer, so that I can click it. If this link itself fails, tell me the exact error.
 
 What I want: `;
 }

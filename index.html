@@ -417,13 +417,13 @@
         </svg>
         <span id="share-badge" hidden></span>
       </button>
-      <button id="btn-undo" title="Undo (Ctrl/Cmd+Z)" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
+      <button id="btn-undo" title="Undo (U or Ctrl/Cmd+Z)" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9l5-5" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M20 20v-7a4 4 0 00-4-4H4" />
         </svg>
       </button>
-      <button id="btn-redo" title="Redo (Ctrl/Cmd+Shift+Z)" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
+      <button id="btn-redo" title="Redo (Shift+U or Ctrl/Cmd+Shift+Z)" class="p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 active:scale-95 transition cursor-pointer disabled:opacity-30">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 14l5-5-5-5" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 20v-7a4 4 0 014-4h12" />
@@ -610,7 +610,7 @@
         <div class="space-y-1.5">
           <div class="font-mono-sys text-[10px] uppercase tracking-wider text-slate-400 mb-2">Edit &amp; View</div>
           <div class="flex justify-between"><span>Finish Typing</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">Esc</kbd></div>
-          <div class="flex justify-between"><span>Undo / Redo</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">⌘Z / ⌘⇧Z</kbd></div>
+          <div class="flex justify-between"><span>Undo / Redo</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">U / ⇧U</kbd></div>
           <div class="flex justify-between"><span>Select All</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">⌘A</kbd></div>
           <div class="flex justify-between"><span>Duplicate</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">⌘D</kbd></div>
           <div class="flex justify-between"><span>Copy / Paste</span><kbd class="font-mono-sys px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">⌘C / ⌘V</kbd></div>
@@ -3313,7 +3313,11 @@
         else if (key === 'a' || key === '5') { e.preventDefault(); setTool('arrow'); }
         else if (key === 'l' || key === '6') { e.preventDefault(); setTool('line'); }
         else if (key === 't' || key === '8') { e.preventDefault(); setTool('text'); }
-        else if (key === 'q') {
+        else if (key === 'u') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+        } else if (key === 'q') {
           e.preventDefault();
           toolLocked = !toolLocked;
           btnToolLock.classList.toggle('active', toolLocked);
