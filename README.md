@@ -14,7 +14,7 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 - **Work together:** press the person-plus button, create a share link and send it. Everyone sees each other's cursors and edits, and undo only affects your own changes. People and AIs use the same link.
 - **Send a copy:** a second kind of link holds the whole board and works any time, but does not stay in sync and leaves out pictures.
 - **Format text:** `**bold**`, `*italic*` and `` `code` `` work everywhere. Free text also takes `# headings`, `- bullets` and links.
-- **Pictures:** paste or drop one onto the board, or use **Add picture** in the menu. They are made smaller and saved in the board, and live links include them. A board holds about 20.
+- **Pictures:** paste or drop one onto the board, or use **Import file** in the menu on a phone. They are made smaller and saved in the board, and live links include them. A board holds about 20.
 - **Import:** `.excalidraw` files and saved boards. Or copy a drawing in Excalidraw and press Ctrl+V here. Copy and paste it again to update it: shapes you added here stay, and shapes deleted in Excalidraw have to be deleted here too. Freehand strokes are skipped, bent arrows become straight, and fills and font sizes are not kept.
 - **Export:** PNG, SVG, JSON, or a Mermaid flowchart to paste into GitHub, Notion or Obsidian.
 

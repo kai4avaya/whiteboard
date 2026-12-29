@@ -659,15 +659,10 @@
         <button id="btn-new-board" class="flex-1 py-2 px-3 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 active:scale-[0.99] transition cursor-pointer">
           + New Board
         </button>
-        <button id="btn-import-json" title="Whiteboard .json or .excalidraw" class="py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 active:scale-[0.99] transition cursor-pointer">
+        <button id="btn-import-json" title="A picture, a .json board or an .excalidraw file" class="py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 active:scale-[0.99] transition cursor-pointer">
           Import file
         </button>
-        <input id="file-import-json" type="file" class="hidden" />
-      </div>
-      <div class="flex gap-2">
-        <button id="btn-add-picture" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 active:scale-[0.99] transition cursor-pointer">Add picture</button>
-        <input id="file-picture" type="file" accept="image/*" multiple class="hidden" />
-        <button id="btn-paste-excalidraw" class="flex-1 py-2 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 active:scale-[0.99] transition cursor-pointer">Paste from Excalidraw</button>
+        <input id="file-import-json" type="file" multiple class="hidden" />
       </div>
       <button class="js-install w-full py-2 px-3 bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 cursor-pointer" hidden>Install app</button>
       <p id="install-help" class="text-xs text-slate-600 leading-relaxed" hidden></p>
@@ -685,6 +680,8 @@
         <div><span class="font-medium text-slate-800">Double-tap shape:</span> Middle edits its label, elsewhere adds text there</div>
         <div><span class="font-medium text-slate-800">Tap + connector dot:</span> Add a linked item of the same kind</div>
         <div><span class="font-medium text-slate-800">Drag + connector dot:</span> Connect, or drop to add one there</div>
+        <div class="only-mouse"><span class="font-medium text-slate-800">Ctrl + V:</span> Paste pictures or an Excalidraw drawing</div>
+        <div class="only-touch"><span class="font-medium text-slate-800">Import file:</span> Add pictures, boards or Excalidraw files</div>
         <div><span class="font-medium text-slate-800">Tap arrow:</span> Color, ↔ double arrow, dashed</div>
         <div><span class="font-medium text-slate-800">Double-tap arrow:</span> Type label on line</div>
         <div><span class="font-medium text-slate-800">Format text:</span> **bold** *italic* `code` # heading - bullet</div>
@@ -4239,31 +4236,13 @@
         fileImportInput.click();
       });
 
-      document.getElementById('btn-paste-excalidraw').addEventListener('click', async () => {
-        let text = '';
-        try {
-          text = await navigator.clipboard.readText();
-        } catch (err) {
-          showToast('Your browser did not allow pasting here. Close the menu and press Ctrl+V');
-          return;
-        }
-        if (pasteExcalidraw(text)) closeDrawer();
-        else showToast('First select your drawing in Excalidraw and copy it');
-      });
-
-      const pictureInput = document.getElementById('file-picture');
-      document.getElementById('btn-add-picture').addEventListener('click', () => {
-        pictureInput.value = '';
-        pictureInput.click();
-      });
-      pictureInput.addEventListener('change', () => {
-        closeDrawer();
-        addPictures([...pictureInput.files]);
-      });
-
       fileImportInput.addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (file) importFile(file);
+        const files = [...e.target.files];
+        const pictures = files.filter(f => f.type.startsWith('image/'));
+        if (pictures.length) {
+          closeDrawer();
+          addPictures(pictures);
+        } else if (files[0]) importFile(files[0]);
       });
 
       function importFile(file) {
