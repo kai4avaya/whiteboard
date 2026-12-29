@@ -79,3 +79,31 @@
 .peer-cursor { position: absolute; top: 0; left: 0; transition: transform 80ms linear; }
 .peer-cursor svg { display: block; width: 18px; height: 18px; }
 .peer-cursor span { position: absolute; top: 16px; left: 12px; padding: 2px 7px; border-radius: 8px; color: #fff; font-size: 11px; font-weight: 500; white-space: nowrap; }
+
+/* Help. Kept out of index.html, where AIs should meet their instructions early. */
+#shortcuts-modal > div {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+
+#shortcuts-modal > div > * { flex-shrink: 0; }
+#shortcuts-modal #help-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 16px 20px; font-size: 12px; color: #475569; }
+
+#help-switch { display: flex; padding: 2px; border-radius: 999px; background: #F1F5F9; }
+#help-switch button { padding: 5px 14px; border-radius: 999px; font-size: 12px; font-weight: 500; color: #64748B; cursor: pointer; }
+#help-switch button[aria-pressed="true"] { background: #FFFFFF; color: #0F172A; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
+
+#help-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 28px; }
+#help-keys h4 { margin-bottom: 6px; font-size: 11px; font-weight: 600; color: #94A3B8; }
+#help-keys section > div { display: flex; align-items: center; justify-content: space-between; min-height: 23px; }
+#help-keys i { display: flex; gap: 4px; font-style: normal; }
+#help-keys kbd { padding: 2px 6px; border-radius: 5px; background: #F1F5F9; font: 500 11px/1.4 Inter, system-ui, sans-serif; color: #1E293B; white-space: nowrap; }
+
+#help-touch { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+#help-touch > div { display: flex; align-items: center; gap: 10px; }
+#help-touch svg { flex: none; width: 40px; height: 40px; fill: none; stroke: #94A3B8; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#help-touch svg .tip { fill: #2563EB; stroke: none; }
+#help-touch p { line-height: 1.35; }
+#help-touch b { display: block; font-weight: 600; color: #0F172A; }
+#help-keys[hidden], #help-touch[hidden] { display: none; }
