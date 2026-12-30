@@ -443,10 +443,22 @@
       </button>
     </div>
     <div id="export-menu" hidden>
-      <button id="btn-export-png">PNG<span>Picture</span></button>
-      <button id="btn-export-svg">SVG<span>Sharp at any size</span></button>
-      <button id="btn-export-json">JSON<span>Backup to reopen here</span></button>
-      <button id="btn-export-mermaid">Mermaid<span>Diagram as text</span></button>
+      <div class="export-row">
+        <button id="btn-export-png" title="Download PNG">PNG<span>Picture</span><svg class="menu-icon" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15" /></svg></button>
+        <button id="btn-copy-png" title="Copy PNG" aria-label="Copy PNG"><svg class="menu-icon" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5.5 15A1.5 1.5 0 014 13.5v-7A2.5 2.5 0 016.5 4h7A1.5 1.5 0 0115 5.5" /></svg></button>
+      </div>
+      <div class="export-row">
+        <button id="btn-export-svg" title="Download SVG">SVG<span>Sharp at any size</span><svg class="menu-icon" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15" /></svg></button>
+        <button id="btn-copy-svg" title="Copy SVG" aria-label="Copy SVG"><svg class="menu-icon" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5.5 15A1.5 1.5 0 014 13.5v-7A2.5 2.5 0 016.5 4h7A1.5 1.5 0 0115 5.5" /></svg></button>
+      </div>
+      <div class="export-row">
+        <button id="btn-export-json" title="Download JSON">JSON<span>Backup to reopen here</span><svg class="menu-icon" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15" /></svg></button>
+        <button id="btn-copy-json" title="Copy JSON" aria-label="Copy JSON"><svg class="menu-icon" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5.5 15A1.5 1.5 0 014 13.5v-7A2.5 2.5 0 016.5 4h7A1.5 1.5 0 0115 5.5" /></svg></button>
+      </div>
+      <div class="export-row">
+        <button id="btn-export-mermaid" title="Show Mermaid">Mermaid<span>Diagram as text</span></button>
+        <button id="btn-copy-mermaid" title="Copy Mermaid" aria-label="Copy Mermaid"><svg class="menu-icon" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5.5 15A1.5 1.5 0 014 13.5v-7A2.5 2.5 0 016.5 4h7A1.5 1.5 0 0115 5.5" /></svg></button>
+      </div>
     </div>
   </div>
 
@@ -4268,6 +4280,31 @@
         showToast(`Downloaded ${filename}`);
       }
 
+      async function copyBoardAs(kind) {
+        finishEditing(true);
+        if (state.nodes.length + state.edges.length === 0) {
+          showToast('Add some shapes first');
+          return;
+        }
+        try {
+          let note = '';
+          if (kind === 'png') {
+            // Safari only allows this straight after the press, so it gets the picture as a promise
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': exportPNG() })]);
+          } else if (kind === 'mermaid') {
+            const { code, skipped } = window.wbConvert.toMermaid(state);
+            await navigator.clipboard.writeText(code);
+            if (skipped) note = `. ${skipped} loose line${skipped === 1 ? '' : 's'} left out`;
+          } else {
+            await navigator.clipboard.writeText(kind === 'svg' ? exportSVG() : exportJSON());
+          }
+          showToast(`Copied ${kind === 'mermaid' ? 'Mermaid' : kind.toUpperCase()}${note}`);
+        } catch (err) {
+          console.error(err);
+          showToast('Could not copy. Try the download.');
+        }
+      }
+
       function safeSlug(name) {
         return (name || 'whiteboard').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'whiteboard';
       }
@@ -4631,6 +4668,9 @@
       document.getElementById('btn-export-png').addEventListener('click', () => window.wb.downloadPNG());
       document.getElementById('btn-export-svg').addEventListener('click', () => window.wb.downloadSVG());
       document.getElementById('btn-export-json').addEventListener('click', () => window.wb.downloadJSON());
+      for (const kind of ['png', 'svg', 'json', 'mermaid']) {
+        document.getElementById(`btn-copy-${kind}`).addEventListener('click', () => copyBoardAs(kind));
+      }
 
       window.addEventListener('resize', () => {
         updateFloatingHeader();
