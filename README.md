@@ -11,7 +11,7 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 ## What it does
 
 - **Draw:** boxes, diamonds, ellipses, text and arrows that stay attached. Mouse, touch and keyboard all work. On a phone, use the hand to move around and the arrow tool to drag a box around many items.
-- **Work together:** press the person-plus button, create a share link and send it. Everyone sees each other's cursors and edits, and undo only affects your own changes. People and AIs use the same link.
+- **Work together:** press the person-plus button, then **Copy link**, and send it. Everyone sees each other's cursors and edits, and undo only affects your own changes. People and AIs use the same link.
 - **Send a copy:** a second kind of link holds the whole board and works any time, but does not stay in sync and leaves out pictures.
 - **Format text:** `**bold**`, `*italic*` and `` `code` `` work everywhere. Free text also takes `# headings`, `- bullets` and links.
 - **Pictures:** paste or drop one onto the board, or use **Import file** in the menu on a phone. They are made smaller and saved in the board, and live links include them. A board holds about 20.
@@ -24,11 +24,11 @@ To install it, use the install icon in the address bar on a computer, **Install 
 
 ## Invite any AI
 
-Give the AI the same link you give people. **Copy link with a note for an AI** adds a short explanation, because chat AIs often assume that a whiteboard is an app they cannot open. Then add what you want.
+Press **Copy for an AI** in the share window. It is the same link you give people, with a short explanation, because chat AIs often assume that a whiteboard is an app they cannot open. Then add what you want.
 
 - **An AI that can open web pages** gets the live board as text, with instructions for changing it through plain web requests (GET or POST).
 - **An AI that can run commands** can also join directly, like a person's browser does. It needs Node.js 22 or newer, and git.
-- **An AI that can do neither** needs the text under **More ways to share**, **Copy invitation for an AI**. It answers with a block of changes that you paste into the same panel.
+- **An AI that can do neither** needs the text under **More options**, **Copy invitation for an AI**. It answers with a block of changes that you paste into the same panel.
 
 The commands work for people too: `npx -y github:kai4avaya/whiteboard read '(live link)'`, and `edit` or `wait` instead of `read`. Add `--help` for the details.
 

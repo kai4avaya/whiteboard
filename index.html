@@ -750,35 +750,31 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
-      <div id="share-off" class="space-y-3">
-        <p>Get one link to share with people and AIs. Anyone who has it can see this board and edit it live.</p>
-        <button id="share-start" class="share-primary">Create share link</button>
+      <p>Anyone with the link can see this board and edit it live, while someone has it open.</p>
+      <div class="flex gap-2">
+        <button id="share-copy" class="share-primary">Copy link</button>
+        <button id="ai-copy" class="share-secondary">Copy for an AI</button>
       </div>
       <div id="share-on" class="space-y-3" hidden>
-        <p>Share this link with people and AIs. Anyone who has it can see this board and edit it live, while someone has the board open.</p>
-        <div class="flex gap-2">
-          <input id="share-link" readonly aria-label="Live link" class="share-input font-mono-sys" />
-          <button id="share-copy" class="share-primary" style="width:auto">Copy link</button>
-        </div>
-        <button id="ai-copy" class="share-secondary">Copy link with a note for an AI</button>
+        <input id="share-link" type="hidden" />
         <p id="share-status" role="status" class="font-semibold text-slate-900"></p>
         <ul id="share-people" class="space-y-1"></ul>
-        <label class="block text-xs">Your name
-          <input id="share-name" maxlength="24" autocomplete="nickname" class="share-input mt-1" />
-        </label>
-        <button id="share-stop" class="share-secondary">Leave live session</button>
-        <p class="text-xs">AIs connect through a small Cloudflare service, which does not store the board.</p>
+        <button id="share-stop" class="share-secondary">Stop sharing</button>
       </div>
       <details id="share-more" class="pt-4 border-t border-slate-200">
-        <summary class="cursor-pointer">More ways to share</summary>
+        <summary class="cursor-pointer">More options</summary>
         <div class="pt-3 space-y-2">
-          <p>If an AI cannot open the link, give it this text instead. It contains the board.</p>
+          <label class="block text-xs">Your name
+            <input id="share-name" maxlength="24" autocomplete="nickname" class="share-input mt-1" />
+          </label>
+          <p class="pt-3">If an AI cannot open the link, give it this text instead. It contains the board.</p>
           <button id="ai-invite" class="share-secondary">Copy invitation for an AI</button>
           <textarea id="ai-answer" rows="2" spellcheck="false" aria-label="Answer from the AI" placeholder="Paste the AI's answer" class="share-input font-mono-sys" style="padding:10px 12px;line-height:1.4"></textarea>
           <p id="ai-problem" role="alert" class="text-xs text-rose-600" hidden></p>
           <button id="ai-apply" class="share-secondary">Add to the board</button>
           <p class="pt-3">Or send a separate copy. It works any time, but edits do not sync.</p>
           <button id="share-snapshot" class="share-secondary">Copy link to a copy</button>
+          <p class="pt-3 text-xs">AIs connect through a small Cloudflare service, which does not store the board.</p>
         </div>
       </details>
     </div>
@@ -2721,6 +2717,7 @@
         svg.setPointerCapture(e.pointerId);
         cancelLongPress();
 
+        const wasTyping = !!editing;
         if (editing) finishEditing(true);
 
         const pt = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY };
@@ -2828,7 +2825,7 @@
             const fromId = target.dataset.id;
             const dir = target.dataset.dir;
             gestureMode = 'connector_drag';
-            dragCtx = { fromId, dir, startX: e.clientX, startY: e.clientY, moved: false };
+            dragCtx = { fromId, dir, startX: e.clientX, startY: e.clientY, moved: false, wasTyping };
             return;
           }
 
@@ -2856,9 +2853,9 @@
           if (activeTool === 'arrow' || activeTool === 'line' || (e.shiftKey && !target.closest('g[data-id]'))) {
             gestureMode = 'draw_arrow';
             const fromNode = arrowTarget(worldPt.x, worldPt.y, 16, null);
-            dragCtx = { fromId: fromNode ? fromNode.id : null };
+            dragCtx = { fromId: fromNode ? fromNode.id : null, startX: e.clientX, startY: e.clientY, moved: false };
             previewEdge = {
-              fromId: fromNode ? fromNode.id : null,
+              fromId: null,
               toId: null,
               fromPt: worldPt,
               toPt: worldPt,
@@ -3152,6 +3149,9 @@
         }
 
         if (gestureMode === 'draw_arrow' && previewEdge) {
+          // A click is not an arrow
+          if (!dragCtx.moved && Math.hypot(e.clientX - dragCtx.startX, e.clientY - dragCtx.startY) <= 8) return;
+          dragCtx.moved = true;
           const worldPt = screenToWorld(e.clientX, e.clientY);
           const start = dragCtx.fromId && getNodeById(dragCtx.fromId);
           const toNode = arrowTarget(worldPt.x, worldPt.y, 16, dragCtx.fromId);
@@ -3314,11 +3314,13 @@
           }
 
           if (gestureMode === 'connector_drag' && dragCtx) {
-            const { fromId, dir, moved } = dragCtx;
+            const { fromId, dir, moved, wasTyping } = dragCtx;
             gestureMode = 'idle';
             dragCtx = null;
 
-            if (!moved) {
+            if (!moved && wasTyping) {
+              clearSelection(); // this click was only meant to finish the text
+            } else if (!moved) {
               const res = spawnConnected(fromId, dir);
               if (res && res.node) {
                 startEditing('node', res.node.id, dir === 'left' ? 1 : dir === 'right' ? 0 : 0.5);

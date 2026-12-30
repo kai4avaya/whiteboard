@@ -599,13 +599,13 @@ function renderShare() {
   $('btn-share').classList.toggle('live', live);
   $('share-badge').hidden = !live;
   $('share-badge').textContent = live ? session.others().length + 1 : '';
-  $('share-off').hidden = live;
   $('share-on').hidden = !live;
+  if (document.activeElement !== $('share-name')) $('share-name').value = me.name;
   if (!live) return;
   $('share-status').textContent = session.status();
   $('share-link').value = session.link();
-  if (document.activeElement !== $('share-name')) $('share-name').value = me.name;
   const others = session.others();
+  $('share-people').hidden = !others.length;
   $('share-people').replaceChildren(...[{ name: `${me.name} (you)`, color: me.color }, ...others].map(p => {
     const li = document.createElement('li');
     const dot = document.createElement('i');
@@ -648,14 +648,16 @@ $('btn-share').addEventListener('click', () => {
 });
 $('share-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
-$('share-start').addEventListener('click', startSession);
 $('share-stop').addEventListener('click', () => {
   host.setSession(null);
   renderShare();
+  dialog.close();
+  host.showToast('Sharing stopped');
 });
 // Optional, because a browser can briefly pair a cached older page with this newer script
 $('ai-copy')?.addEventListener('click', async e => {
   const button = e.currentTarget;
+  if (!session) startSession();
   const { web } = session;
   await web.ready;
   const link = session.link();
@@ -684,7 +686,12 @@ $('ai-apply').addEventListener('click', () => {
     $('ai-problem').hidden = false;
   }
 });
-$('share-copy').addEventListener('click', e => shareUrl(e.currentTarget, session.link()));
+$('share-copy').addEventListener('click', async e => {
+  const button = e.currentTarget;
+  if (!session) startSession();
+  await session.web.ready;
+  shareUrl(button, session.link());
+});
 $('share-snapshot').addEventListener('click', async e => {
   const button = e.currentTarget;
   const { url, pictures } = await copyLinkUrl();
