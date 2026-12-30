@@ -1768,7 +1768,7 @@
               Object.assign(n, { type: 'box', w: Math.max(DEFAULT_BOX_W, was.w + 24), h: Math.max(DEFAULT_BOX_H, was.h + 24) });
             }
             // Boxes take more room than text: lines of a list move down, neighbours in a row move right
-            const hit = (d) => n.x < d.n.x + d.n.w && d.n.x < n.x + n.w && n.y < d.n.y + d.n.h && d.n.y < n.y + n.h;
+            const hit = (d) => n.x < d.n.x + d.n.w + 10 && d.n.x < n.x + n.w + 10 && n.y < d.n.y + d.n.h + 10 && d.n.y < n.y + n.h + 10;
             const before = done.filter(d => wasText || d.wasText);
             for (let d; (d = before.find(hit));) {
               if (sameRow(was, d.was)) n.x = d.n.x + d.n.w + gap;
