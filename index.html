@@ -1465,7 +1465,7 @@
         }
       }
 
-      // Drag any corner, or with a mouse any side of a box, to resize. `dir` holds the sides that move.
+      // Drag any corner, or any side of a box, to resize. `dir` holds the sides that move.
       function renderResizeHandles(node) {
         const { x, y, w, h } = node;
         const add = (dir, name, attrs) => {
@@ -1476,12 +1476,15 @@
           el.style.cursor = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize' }[dir] || 'nesw-resize';
           layerOverlay.appendChild(el);
         };
-        if (node.type === 'box' && !coarsePointer.matches) {
+        if (node.type === 'box') {
+          // Wider for fingers, but clear of the + buttons outside and with room inside to move the box
+          const inner = coarsePointer.matches ? Math.min(12, h / 5) : 5;
+          const outer = coarsePointer.matches ? 7 : 5;
           const side = (dir, x, y, width, height) => add(dir, 'rect', { x, y, width, height, fill: 'transparent' });
-          side('n', x, y - 5, w, 10);
-          side('s', x, y + h - 5, w, 10);
-          side('w', x - 5, y, 10, h);
-          side('e', x + w - 5, y, 10, h);
+          side('n', x, y - outer, w, inner + outer);
+          side('s', x, y + h - inner, w, inner + outer);
+          side('w', x - outer, y, inner + outer, h);
+          side('e', x + w - inner, y, inner + outer, h);
         }
         const corners = [['nw', x, y, -1, -1], ['ne', x + w, y, 1, -1], ['sw', x, y + h, -1, 1], ['se', x + w, y + h, 1, 1]];
         for (const [dir, cx, cy, ox, oy] of corners) {
@@ -2640,7 +2643,7 @@
           }
 
           // Resize Handle. While drawing, a side is still a place to start an arrow from.
-          if (action === 'resize' && (target.dataset.dir.length === 2 || activeTool === 'select')) {
+          if (action === 'resize' && (target.dataset.dir.length === 2 || activeTool === 'select' || (activeTool === 'hand' && e.pointerType !== 'mouse'))) {
             const node = getNodeById(target.dataset.id);
             if (node) {
               gestureMode = 'resize_node';
