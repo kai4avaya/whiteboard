@@ -1293,12 +1293,20 @@
         const fb = fromNode ? getNodeBounds(fromNode) : null;
         const tb = toNode ? getNodeBounds(toNode) : null;
 
-        const targetForFrom = tb
+        let targetForFrom = tb
           ? { x: tb.x + tb.w / 2, y: tb.y + tb.h / 2 }
           : p2;
-        const targetForTo = fb
+        let targetForTo = fb
           ? { x: fb.x + fb.w / 2, y: fb.y + fb.h / 2 }
           : p1;
+        // Between a frame and something in it: go outwards to the frame's edge, not back through the item
+        if (fb && tb && (holds(tb, fb) || holds(fb, tb))) {
+          const [c1, c2] = [targetForTo, targetForFrom];
+          if (Math.hypot(c1.x - c2.x, c1.y - c2.y) < 1) c1.y -= 1;
+          const away = (c, from) => ({ x: 2 * c.x - from.x, y: 2 * c.y - from.y });
+          if (holds(tb, fb)) targetForFrom = away(c1, c2);
+          else targetForTo = away(c2, c1);
+        }
 
         if (fromNode) p1 = intersectPerimeter(fromNode, targetForFrom.x, targetForFrom.y, EDGE_PAD);
         if (toNode) p2 = intersectPerimeter(toNode, targetForTo.x, targetForTo.y, EDGE_PAD);
@@ -1514,6 +1522,42 @@
         return Math.abs(pt.x - node.x - node.w / 2) <= halfW && Math.abs(pt.y - node.y - node.h / 2) <= halfH;
       }
 
+      // Shapes from bottom to top. A frame drawn round existing shapes goes below them, or it would cover them.
+      function stackedShapes() {
+        const out = [];
+        for (const n of state.nodes) {
+          if (n.type === 'text') continue;
+          const at = n.type === 'image' ? -1 : out.findIndex(o => holds(n, o));
+          if (at < 0) out.push(n);
+          else out.splice(at, 0, n);
+        }
+        return out;
+      }
+
+      const isWithin = (b, x, y, pad = 0) => x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
+
+      // What an arrow from `fromId` would attach to here. Never the frame that the arrow starts in: its edge can be far away.
+      function arrowTarget(wx, wy, pad, fromId) {
+        const src = fromId && getNodeById(fromId);
+        const sb = src && getNodeBounds(src);
+        const shapes = stackedShapes().reverse();
+        const inside = shapes.find(n => isWithin(n, wx, wy));
+        for (const n of [...state.nodes].reverse()) {
+          if (n.type !== 'text') continue;
+          const b = getNodeBounds(n);
+          // Text in a shape has to be pointed at, so that the shape can be reached as well
+          const own = inside && isWithin(inside, b.x + b.w / 2, b.y + b.h / 2);
+          if (isWithin(b, wx, wy, own ? 0 : pad)) return n.id === fromId ? null : n;
+        }
+        for (const n of shapes) {
+          if (!isWithin(n, wx, wy, pad)) continue;
+          if (n.id === fromId) return null;
+          if (sb && n.w * n.h > sb.w * sb.h && isWithin(n, sb.x + sb.w / 2, sb.y + sb.h / 2)) continue;
+          return n;
+        }
+        return null;
+      }
+
       function hitTestNode(wx, wy, pad = 12) {
         // Prefer text nodes over shapes so sub-labels inside shapes are selectable
         for (let i = state.nodes.length - 1; i >= 0; i--) {
@@ -1524,15 +1568,7 @@
             return n;
           }
         }
-        for (let i = state.nodes.length - 1; i >= 0; i--) {
-          const n = state.nodes[i];
-          if (n.type === 'text') continue;
-          const b = getNodeBounds(n);
-          if (wx >= b.x - pad && wx <= b.x + b.w + pad && wy >= b.y - pad && wy <= b.y + b.h + pad) {
-            return n;
-          }
-        }
-        return null;
+        return stackedShapes().reverse().find(n => isWithin(n, wx, wy, pad)) || null;
       }
 
       // =========================================================================
@@ -1645,8 +1681,7 @@
         const singleSel = getSingleSelection();
 
         // 1. Render Shapes (System Boxes, Diamonds, Ellipses)
-        for (const node of state.nodes) {
-          if (node.type === 'text') continue;
+        for (const node of stackedShapes()) {
           const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
           g.dataset.kind = 'node';
           g.dataset.id = node.id;
@@ -2808,7 +2843,8 @@
           // Active drawing tools: Arrow or Line (or Shift+Drag on empty)
           if (activeTool === 'arrow' || activeTool === 'line' || (e.shiftKey && !target.closest('g[data-id]'))) {
             gestureMode = 'draw_arrow';
-            const fromNode = hitTestNode(worldPt.x, worldPt.y, 16);
+            const fromNode = arrowTarget(worldPt.x, worldPt.y, 16, null);
+            dragCtx = { fromId: fromNode ? fromNode.id : null };
             previewEdge = {
               fromId: fromNode ? fromNode.id : null,
               toId: null,
@@ -2991,7 +3027,7 @@
             };
           } else {
             const mid = screenToWorld((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
-            const toNode = hitTestNode(mid.x, mid.y, 18);
+            const toNode = arrowTarget(mid.x, mid.y, 18, dragCtx.fromId);
             previewEdge = {
               fromId: dragCtx.fromId,
               toId: toNode && toNode.id !== dragCtx.fromId ? toNode.id : null,
@@ -3090,7 +3126,7 @@
           }
           if (dragCtx.moved) {
             const worldPt = screenToWorld(e.clientX, e.clientY);
-            const targetNode = hitTestNode(worldPt.x, worldPt.y, 18);
+            const targetNode = arrowTarget(worldPt.x, worldPt.y, 18, dragCtx.fromId);
             previewEdge = {
               fromId: dragCtx.fromId,
               toId: targetNode && targetNode.id !== dragCtx.fromId ? targetNode.id : null,
@@ -3105,8 +3141,11 @@
 
         if (gestureMode === 'draw_arrow' && previewEdge) {
           const worldPt = screenToWorld(e.clientX, e.clientY);
-          const toNode = hitTestNode(worldPt.x, worldPt.y, 16);
-          previewEdge.toId = toNode && toNode.id !== previewEdge.fromId ? toNode.id : null;
+          const start = dragCtx.fromId && getNodeById(dragCtx.fromId);
+          const toNode = arrowTarget(worldPt.x, worldPt.y, 16, dragCtx.fromId);
+          previewEdge.toId = toNode ? toNode.id : null;
+          // Still in the shape where it began, such as a frame: starts at that point, not at the shape's edge
+          previewEdge.fromId = start && !isWithin(getNodeBounds(start), worldPt.x, worldPt.y) ? start.id : null;
           previewEdge.toPt = worldPt;
           render();
           return;
@@ -4106,8 +4145,7 @@
         let body = '';
 
         // Shapes (Boxes, Diamonds, Ellipses)
-        for (const n of state.nodes) {
-          if (n.type === 'text') continue;
+        for (const n of stackedShapes()) {
           if (n.type === 'image') {
             if (isPicture(n.src)) body += toMarkup(svgEl('image', { x: n.x, y: n.y, width: n.w, height: n.h, preserveAspectRatio: 'none', href: n.src }));
             continue;
