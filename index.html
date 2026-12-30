@@ -620,11 +620,13 @@
             <h4>Edit</h4>
             <div><span>Undo</span><i><kbd>U</kbd></i></div>
             <div><span>Redo</span><i><kbd>⇧ U</kbd></i></div>
+            <div><span>New line</span><i><kbd>Enter</kbd></i></div>
             <div><span>Finish typing</span><i><kbd>Esc</kbd></i></div>
             <div><span>Copy, paste</span><i><kbd>⌘ C</kbd><kbd>⌘ V</kbd></i></div>
             <div><span>Duplicate</span><i><kbd>⌘ D</kbd></i></div>
             <div><span>Select all</span><i><kbd>⌘ A</kbd></i></div>
             <div><span>Nudge</span><i><kbd>← →</kbd></i></div>
+            <div><span>Resize</span><i><kbd>Drag an edge</kbd></i></div>
             <div><span>Fit everything</span><i><kbd>⇧ 1</kbd></i></div>
             <div><span>Format text</span><i><kbd>**bold**</kbd><kbd># -</kbd></i></div>
           </section>
@@ -1225,8 +1227,9 @@
         const y = node.y + node.h / 2 - layout.textH / 2 + 1.4;
         return drawText(layout, { x: node.x + node.w / 2, y, color: node.color || DEFAULT_COLOR, size: LABEL_SIZE, centred: true, forExport });
       };
+      const arrowLabelH = (layout) => layout.textH + 5.8; // 22 for one line
       const arrowLabel = (edge, mx, my, forExport) =>
-        drawText(layoutText(edge.label, 12), { x: mx, y: my - 7.2, color: edge.color || DEFAULT_COLOR, size: 12, centred: true, forExport });
+        drawText(layoutText(edge.label, 12), { x: mx, y: my + 0.9 - layoutText(edge.label, 12).textH / 2, color: edge.color || DEFAULT_COLOR, size: 12, centred: true, forExport });
       const freeText = (node, forExport) =>
         drawText(layoutText(node.text, 15, true), { x: node.x + 9, y: node.y + 6, color: node.color || DEFAULT_COLOR, size: 15, forExport });
 
@@ -1644,7 +1647,7 @@
             const my = (pts.y1 + pts.y2) / 2;
             const m = layoutText(edge.label, 12);
             const pw = m.w;
-            const ph = 22;
+            const ph = arrowLabelH(m);
 
             const pill = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
             pill.setAttribute('x', mx - pw / 2);
@@ -1922,7 +1925,9 @@
             btnToggleDashed.classList.toggle('active', !!item.dashed);
           } else {
             const pts = resolveEdgeEndpoints(item);
-            anchorWorld = { x: (pts.x1 + pts.x2) / 2, y: (pts.y1 + pts.y2) / 2 - 12 };
+            const label = editing ? inlineEditor.value : item.label;
+            const labelH = arrowLabelH(layoutText(label || '', 12));
+            anchorWorld = { x: (pts.x1 + pts.x2) / 2, y: (pts.y1 + pts.y2) / 2 - labelH / 2 - 1 };
             headerW = 325;
             btnToggleNodeType.style.display = 'none';
             btnToggleArrowEnd.style.display = 'inline-flex';
@@ -2017,10 +2022,11 @@
         }
         if (inlineEditor.classList.contains('mode-edge')) {
           // Same size as the finished label
-          const m = measureTextBox(inlineEditor.value || inlineEditor.placeholder, 12);
+          const m = layoutText(inlineEditor.value || inlineEditor.placeholder, 12);
           inlineEditor.style.width = `${m.w * scale + 2}px`;
-          inlineEditor.style.height = `${22 * scale}px`;
-          inlineEditor.style.lineHeight = `${22 * scale}px`;
+          inlineEditor.style.height = `${arrowLabelH(m) * scale}px`;
+          inlineEditor.style.padding = `${2.9 * scale}px 0`;
+          inlineEditor.style.borderRadius = `${11 * scale}px`;
           return;
         }
         inlineEditor.style.width = `${Math.max(56, measureTextBox(inlineEditor.value || inlineEditor.placeholder, LABEL_SIZE).w) * scale}px`;
@@ -2101,7 +2107,7 @@
 
         inlineEditor.className = '';
         inlineEditor.style.padding = '';
-        inlineEditor.style.lineHeight = '';
+        inlineEditor.style.borderRadius = '';
         inlineEditor.style.display = 'block';
         inlineEditor.style.color = item.color || DEFAULT_COLOR;
 
@@ -2130,6 +2136,7 @@
 
         placeEditor();
         autoSizeEditor();
+        updateFloatingHeader();
         // Focus synchronously: mobile browsers only open the keyboard during a user gesture
         inlineEditor.focus({ preventScroll: true });
         inlineEditor.setSelectionRange(inlineEditor.value.length, inlineEditor.value.length);
@@ -2219,9 +2226,7 @@
       });
       inlineEditor.addEventListener('keydown', (e) => {
         if (e.isComposing) return;
-        // Enter starts a new line, except in arrow labels, which have only one
-        const oneLine = editing && editing.kind === 'edge';
-        if (e.key === 'Tab' && editing && !oneLine && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === 'Tab' && editing && editing.kind === 'node' && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           const { id } = editing;
           const node = getNodeById(id);
@@ -2230,7 +2235,7 @@
           addNext(id, e.shiftKey);
           return;
         }
-        if (e.key === 'Escape' || (e.key === 'Enter' && (oneLine || e.ctrlKey || e.metaKey))) {
+        if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
           e.preventDefault();
           e.stopPropagation(); // the shape stays selected, ready for its + buttons
           const { id, madeFrom } = editing || {};
@@ -3917,13 +3922,15 @@
           maxX = Math.max(maxX, pts.x1, pts.x2);
           maxY = Math.max(maxY, pts.y1, pts.y2);
           if (e.label) {
-            const half = layoutText(e.label, 12).w / 2;
+            const m = layoutText(e.label, 12);
+            const half = m.w / 2;
+            const halfH = arrowLabelH(m) / 2;
             const mx = (pts.x1 + pts.x2) / 2;
             const my = (pts.y1 + pts.y2) / 2;
             minX = Math.min(minX, mx - half);
             maxX = Math.max(maxX, mx + half);
-            minY = Math.min(minY, my - 11);
-            maxY = Math.max(maxY, my + 11);
+            minY = Math.min(minY, my - halfH);
+            maxY = Math.max(maxY, my + halfH);
           }
         }
         if (!isFinite(minX)) {
@@ -3992,7 +3999,7 @@
             const my = (pts.y1 + pts.y2) / 2;
             const m = layoutText(e.label, 12);
             const pw = m.w;
-            const ph = 22;
+            const ph = arrowLabelH(m);
             body += `<rect x="${(mx - pw / 2).toFixed(2)}" y="${(my - ph / 2).toFixed(2)}" width="${pw}" height="${ph}" rx="11" fill="#FAFAFA" stroke="${color}" stroke-width="1.2"/>`;
             body += toMarkup(arrowLabel(e, mx, my, true));
           }

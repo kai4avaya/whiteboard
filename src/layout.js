@@ -106,7 +106,7 @@ function layered(items, links, down) {
     layer.forEach((i, k) => rank.set(i.id, k - (layer.length - 1) / 2));
   });
 
-  const label = Math.max(0, ...inner.map(l => (l.label || '').length));
+  const label = Math.max(0, ...inner.flatMap(l => (l.label || '').split('\n').map(line => line.length)));
   const step = down ? 90 : Math.max(100, label * 7.3 + 70);
   let main = 0;
   for (const layer of layers) {
