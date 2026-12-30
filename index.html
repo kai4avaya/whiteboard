@@ -612,6 +612,8 @@
             <div><span>Arrow</span><i><kbd>A</kbd></i></div>
             <div><span>Line</span><i><kbd>L</kbd></i></div>
             <div><span>Text</span><i><kbd>T</kbd></i></div>
+            <div><span>Add one beside it</span><i><kbd>Tab</kbd></i></div>
+            <div><span>Same, with arrow</span><i><kbd>⇧ Tab</kbd></i></div>
             <div><span>Keep tool active</span><i><kbd>Q</kbd></i></div>
           </section>
           <section>
@@ -789,6 +791,7 @@
       const DEFAULT_BOX_W = 160;
       const DEFAULT_BOX_H = 74;
       const SPAWN_GAP = 90;
+      const NEXT_GAP = 40;
       const EDGE_PAD = 4;
 
       const DB_NAME = 'WhiteboardDB';
@@ -1744,6 +1747,40 @@
       // =========================================================================
       // 8. FLOATING COLOR & ACTION HEADER
       // =========================================================================
+      const boxOrText = (n) => n && (n.type === 'box' || n.type === 'text');
+
+      // All boxes: make them text. Otherwise put a box round every text.
+      function switchBoxText(nodes) {
+        if (!nodes.length || !nodes.every(boxOrText)) return;
+        pushHistory();
+        if (nodes.every(n => n.type === 'box')) {
+          nodes.forEach(n => { n.type = 'text'; });
+        } else {
+          const items = nodes.map(n => ({ n, was: getNodeBounds(n) }));
+          const shared = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1);
+          const sameRow = (a, b) => shared(a.x, a.x + a.w, b.x, b.x + b.w) < shared(a.y, a.y + a.h, b.y, b.y + b.h);
+          items.sort((a, b) => (sameRow(a.was, b.was) ? a.was.x - b.was.x : a.was.y - b.was.y));
+          const gap = 24;
+          const done = [];
+          for (const { n, was } of items) {
+            const wasText = n.type === 'text';
+            if (wasText) {
+              Object.assign(n, { type: 'box', w: Math.max(DEFAULT_BOX_W, was.w + 24), h: Math.max(DEFAULT_BOX_H, was.h + 24) });
+            }
+            // Boxes take more room than text: lines of a list move down, neighbours in a row move right
+            const hit = (d) => n.x < d.n.x + d.n.w && d.n.x < n.x + n.w && n.y < d.n.y + d.n.h && d.n.y < n.y + n.h;
+            const before = done.filter(d => wasText || d.wasText);
+            for (let d; (d = before.find(hit));) {
+              if (sameRow(was, d.was)) n.x = d.n.x + d.n.w + gap;
+              else n.y = d.n.y + d.n.h + gap;
+            }
+            done.push({ n, was, wasText });
+          }
+        }
+        render();
+        scheduleSave();
+      }
+
       function buildFloatingHeader() {
         colorSwatches.innerHTML = '';
         COLORS.forEach(c => {
@@ -1775,20 +1812,7 @@
         btnToggleNodeType.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const target = editing || getSingleSelection();
-          if (!target || target.kind !== 'node') return;
-          const node = getNodeById(target.id);
-          if (!node) return;
-          if (node.type === 'box') {
-            updateNode(node.id, { type: 'text' });
-          } else {
-            const b = getNodeBounds(node);
-            updateNode(node.id, {
-              type: 'box',
-              w: Math.max(DEFAULT_BOX_W, b.w + 24),
-              h: Math.max(DEFAULT_BOX_H, b.h + 24),
-            });
-          }
+          switchBoxText(editing ? [getNodeById(editing.id)] : state.nodes.filter(n => selectedNodes.has(n.id)));
         });
 
         btnToggleArrowEnd.addEventListener('pointerdown', (e) => {
@@ -1916,8 +1940,11 @@
           }
           anchorWorld = { x: gb.x + gb.w / 2, y: gb.y - 8 };
           activeColor = '';
-          headerW = 250;
-          btnToggleNodeType.style.display = 'none';
+          const nodes = state.nodes.filter(n => selectedNodes.has(n.id));
+          const canSwitch = nodes.length > 0 && nodes.every(boxOrText);
+          headerW = canSwitch ? 285 : 250;
+          btnToggleNodeType.style.display = canSwitch ? 'inline-flex' : 'none';
+          btnToggleNodeType.classList.toggle('active', canSwitch && nodes.every(n => n.type === 'box'));
           btnToggleArrowEnd.style.display = 'none';
           btnToggleBidir.style.display = 'none';
           btnToggleDashed.style.display = 'none';
@@ -2191,10 +2218,26 @@
         if (e.isComposing) return;
         // Enter starts a new line, except in arrow labels, which have only one
         const oneLine = editing && editing.kind === 'edge';
+        if (e.key === 'Tab' && editing && !oneLine && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          const { id } = editing;
+          const node = getNodeById(id);
+          if (e.repeat || !node || (node.type === 'text' && !inlineEditor.value.trim())) return;
+          finishEditing(true);
+          addNext(id, e.shiftKey);
+          return;
+        }
         if (e.key === 'Escape' || (e.key === 'Enter' && (oneLine || e.ctrlKey || e.metaKey))) {
           e.preventDefault();
           e.stopPropagation(); // the shape stays selected, ready for its + buttons
+          const { id, madeFrom } = editing || {};
+          const unused = e.key === 'Escape' && madeFrom && !inlineEditor.value.trim();
           finishEditing(true);
+          if (unused) { // one Tab too many
+            dropEmptyText(id);
+            if (getNodeById(madeFrom)) setSingleSelection('node', madeFrom);
+            render();
+          }
         }
       });
       inlineEditor.addEventListener('blur', () => {
@@ -3253,6 +3296,14 @@
           return;
         }
 
+        // With one shape selected. Otherwise, and for someone stepping through the buttons, Tab moves the focus as usual.
+        if (e.key === 'Tab' && !mod && !e.altKey && selectedNodes.size === 1 && getSelectionCount() === 1
+          && !shortcutsModal.classList.contains('open') && !document.activeElement.matches('button:focus-visible, a:focus-visible')) {
+          e.preventDefault();
+          if (!e.repeat) addNext([...selectedNodes][0], e.shiftKey);
+          return;
+        }
+
         if (e.key === '?') {
           e.preventDefault();
           shortcutsModal.classList.toggle('open');
@@ -3470,6 +3521,7 @@
           nx = sb.x + sb.w / 2 - w / 2;
           ny = sb.y + sb.h + SPAWN_GAP;
         }
+        if (opts.at) ({ x: nx, y: ny } = opts.at);
 
         pushHistory();
         const color = opts.color || src.color || DEFAULT_COLOR;
@@ -3496,11 +3548,41 @@
         };
 
         state.nodes.push(newNode);
-        state.edges.push(newEdge);
+        if (opts.link !== false) state.edges.push(newEdge);
         setSingleSelection('node', newNode.id);
         render();
         scheduleSave();
         return { node: newNode, edge: newEdge };
+      }
+
+      // Tab: a matching empty shape to the right, ready to type in. Shift+Tab: the same, joined by an arrow.
+      function addNext(fromId, link) {
+        const src = getNodeById(fromId);
+        if (!src) return;
+        const sb = getNodeBounds(src);
+        const type = src.type === 'image' ? 'box' : src.type;
+        const like = type === src.type && type !== 'text' ? { w: src.w, h: src.h, dashed: src.dashed } : {};
+        const { w, h } = newNodeSize(type, like);
+        const at = { x: sb.x + sb.w + (link ? SPAWN_GAP : NEXT_GAP), y: type === 'text' && !link ? sb.y : sb.y + sb.h / 2 - h / 2 };
+
+        // Taken? A row carries on to the right. Linked shapes stack downwards, so that no arrow runs through another shape.
+        const others = state.nodes.map(getNodeBounds);
+        const inTheWay = (b) => at.x < b.x + b.w + 10 && at.x + w > b.x - 10 && at.y < b.y + b.h + 10 && at.y + h > b.y - 10;
+        for (let b; (b = others.find(inTheWay));) {
+          if (link) at.y = b.y + b.h + NEXT_GAP;
+          else at.x = b.x + b.w + NEXT_GAP;
+        }
+
+        const { node } = spawnConnected(fromId, 'right', { ...like, at, link });
+        // Bring it into view, clear of the toolbars
+        const a = worldToScreen(at.x, at.y);
+        const z = worldToScreen(at.x + w, at.y + h);
+        const shift = (from, to, min, max) => (to > max ? Math.max(max - to, min - from) : from < min ? min - from : 0);
+        state.viewport.x += shift(a.x, z.x, 40, window.innerWidth - 60);
+        state.viewport.y += shift(a.y, z.y, 110, window.innerHeight - 90);
+        updateViewportTransform();
+        startEditing('node', node.id, 0);
+        editing.madeFrom = fromId;
       }
 
       function updateNode(id, patch) {
