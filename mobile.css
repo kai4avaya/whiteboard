@@ -33,7 +33,7 @@
   .tool-key { display: none; }
 
   /* Selection toolbar: colours on one row, actions on the next */
-  #floating-header { flex-wrap: wrap; justify-content: center; width: max-content; max-width: min(300px, calc(100vw - 16px)); border-radius: 20px; row-gap: 4px; }
+  #floating-header { flex-wrap: wrap; justify-content: center; width: max-content; max-width: min(320px, calc(100vw - 16px)); border-radius: 20px; gap: 4px 2px; }
   #floating-header > .desktop-only { display: none; }
   #color-swatches { flex: 1 0 100%; justify-content: center; gap: 10px; }
   .swatch-btn { width: 32px; height: 32px; }

@@ -36,6 +36,8 @@ export function cleanNode(id, n) {
   return out;
 }
 
+const bend = b => (b && (b.axis === 'x' || b.axis === 'y') && num(b.t) && num(b.off) ? { axis: b.axis, t: b.t, off: b.off } : null);
+
 export function cleanEdge(id, e) {
   if (!e) return null;
   return {
@@ -49,6 +51,7 @@ export function cleanEdge(id, e) {
     dashed: !!e.dashed,
     bidirectional: !!e.bidirectional,
     arrowEnd: e.arrowEnd !== false,
+    ...(bend(e.bend) && { bend: bend(e.bend) }),
   };
 }
 
