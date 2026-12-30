@@ -109,9 +109,12 @@
 #help-keys[hidden], #help-touch[hidden] { display: none; }
 
 /* Export menu: press a row to download, the icon at its end to copy */
-#export-menu { width: 184px; }
+#export-menu { width: 200px; }
 .export-row { display: flex; gap: 2px; }
 #top-right #export-menu .export-row button:first-child { flex: 1; width: auto; gap: 10px; }
 #top-right #export-menu .export-row button:last-child { flex: none; width: 40px; padding: 0; justify-content: center; }
 .menu-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: #64748B; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #export-menu button:hover .menu-icon { stroke: #0F172A; }
+/* Pictures show only what is selected, if anything is */
+#export-menu span { display: none; flex: 1; font-size: 12px; font-weight: 400; color: #64748B; }
+#export-menu.has-selection span { display: block; }

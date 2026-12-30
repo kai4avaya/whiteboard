@@ -443,11 +443,11 @@
     </div>
     <div id="export-menu" hidden>
       <div class="export-row">
-        <button id="btn-export-png" title="Download PNG">PNG<svg class="menu-icon" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15" /></svg></button>
+        <button id="btn-export-png" title="Download PNG">PNG<span>selected</span><svg class="menu-icon" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15" /></svg></button>
         <button id="btn-copy-png" title="Copy PNG" aria-label="Copy PNG"><svg class="menu-icon" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5.5 15A1.5 1.5 0 014 13.5v-7A2.5 2.5 0 016.5 4h7A1.5 1.5 0 0115 5.5" /></svg></button>
       </div>
       <div class="export-row">
-        <button id="btn-export-svg" title="Download SVG">SVG<svg class="menu-icon" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15" /></svg></button>
+        <button id="btn-export-svg" title="Download SVG">SVG<span>selected</span><svg class="menu-icon" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15" /></svg></button>
         <button id="btn-copy-svg" title="Copy SVG" aria-label="Copy SVG"><svg class="menu-icon" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5.5 15A1.5 1.5 0 014 13.5v-7A2.5 2.5 0 016.5 4h7A1.5 1.5 0 0115 5.5" /></svg></button>
       </div>
       <div class="export-row">
@@ -3889,12 +3889,14 @@
         scheduleSave();
       }
 
+      // The selected items, with the arrows that join them
+      const selectedItems = () => ({
+        nodes: state.nodes.filter(n => selectedNodes.has(n.id)),
+        edges: state.edges.filter(e => selectedEdges.has(e.id) || (e.fromId && e.toId && selectedNodes.has(e.fromId) && selectedNodes.has(e.toId))),
+      });
+
       function copySelection() {
-        const nodes = state.nodes.filter(n => selectedNodes.has(n.id)).map(n => JSON.parse(JSON.stringify(n)));
-        const edges = state.edges.filter(e => {
-          if (selectedEdges.has(e.id)) return true;
-          return e.fromId && e.toId && selectedNodes.has(e.fromId) && selectedNodes.has(e.toId);
-        }).map(e => JSON.parse(JSON.stringify(e)));
+        const { nodes, edges } = JSON.parse(JSON.stringify(selectedItems()));
         clipboard = { nodes, edges };
         showToast(`Copied ${nodes.length + edges.length} item${nodes.length + edges.length === 1 ? '' : 's'}`);
       }
@@ -4117,16 +4119,19 @@
       // =========================================================================
       const toMarkup = (el) => new XMLSerializer().serializeToString(el).replaceAll(' xmlns="http://www.w3.org/2000/svg"', '');
 
-      function exportSVG() {
+      // The whole board, or only what is selected if anything is
+      function exportSVG(selectedOnly = false) {
+        const selected = selectedItems();
+        const { nodes, edges } = selectedOnly && selected.nodes.length + selected.edges.length ? selected : state;
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const n of state.nodes) {
+        for (const n of nodes) {
           const b = getNodeBounds(n);
           minX = Math.min(minX, b.x);
           minY = Math.min(minY, b.y);
           maxX = Math.max(maxX, b.x + b.w);
           maxY = Math.max(maxY, b.y + b.h);
         }
-        for (const e of state.edges) {
+        for (const e of edges) {
           const pts = resolveEdgeEndpoints(e);
           minX = Math.min(minX, pts.minX);
           minY = Math.min(minY, pts.minY);
@@ -4157,6 +4162,7 @@
 
         // Shapes (Boxes, Diamonds, Ellipses)
         for (const n of stackedShapes()) {
+          if (!nodes.includes(n)) continue;
           if (n.type === 'image') {
             if (isPicture(n.src)) body += toMarkup(svgEl('image', { x: n.x, y: n.y, width: n.w, height: n.h, preserveAspectRatio: 'none', href: n.src }));
             continue;
@@ -4178,7 +4184,7 @@
         }
 
         // Edges with explicit vector <polygon> arrowheads
-        for (const e of state.edges) {
+        for (const e of edges) {
           const color = e.color || DEFAULT_COLOR;
           const pts = resolveEdgeEndpoints(e);
           const hasEndArrow = e.arrowEnd !== false;
@@ -4203,7 +4209,7 @@
         }
 
         // Text Nodes
-        for (const n of state.nodes) {
+        for (const n of nodes) {
           if (n.type !== 'text' || !n.text) continue;
           body += toMarkup(freeText(n, true));
         }
@@ -4224,7 +4230,7 @@
 
       // The SVG export on white, at double size for sharp text
       async function exportPNG() {
-        const markup = exportSVG();
+        const markup = exportSVG(true);
         // An SVG drawn as a picture cannot use the page's fonts, so it has to carry its own
         const res = await fetch('fonts/inter.woff2').catch(() => null);
         const font = res && res.ok ? await readAsDataURL(await res.blob()) : '';
@@ -4295,7 +4301,7 @@
             await navigator.clipboard.writeText(code);
             if (skipped) note = `. ${skipped} loose line${skipped === 1 ? '' : 's'} left out`;
           } else {
-            await navigator.clipboard.writeText(kind === 'svg' ? exportSVG() : exportJSON());
+            await navigator.clipboard.writeText(kind === 'svg' ? exportSVG(true) : exportJSON());
           }
           showToast(`Copied ${kind === 'mermaid' ? 'Mermaid' : kind.toUpperCase()}${note}`);
         } catch (err) {
@@ -4651,6 +4657,7 @@
       const exportMenu = document.getElementById('export-menu');
       function showExportMenu(open) {
         exportMenu.hidden = !open;
+        exportMenu.classList.toggle('has-selection', getSelectionCount() > 0);
         btnExport.setAttribute('aria-expanded', open);
       }
       btnExport.addEventListener('click', () => showExportMenu(exportMenu.hidden));
@@ -4793,7 +4800,7 @@
             showToast('Add some shapes first');
             return;
           }
-          triggerDownload(`${safeSlug(state.name)}.svg`, exportSVG(), 'image/svg+xml;charset=utf-8');
+          triggerDownload(`${safeSlug(state.name)}.svg`, exportSVG(true), 'image/svg+xml;charset=utf-8');
         },
         downloadPNG: async () => {
           finishEditing(true);
