@@ -631,7 +631,8 @@
             <div><span>Line</span><i><kbd>L</kbd></i></div>
             <div><span>Text</span><i><kbd>T</kbd></i></div>
             <div><span>Add one beside it</span><i><kbd>Tab</kbd></i></div>
-            <div><span>Same, with arrow</span><i><kbd>⇧ Tab</kbd></i></div>
+            <div><span>Add one with an arrow</span><i><kbd>⌘ ← ↑ ↓ →</kbd></i></div>
+            <div><span>Same, while typing</span><i><kbd>⇧ Tab</kbd></i></div>
             <div><span>Keep tool active</span><i><kbd>Q</kbd></i></div>
           </section>
           <section>
@@ -3575,6 +3576,15 @@
           return;
         }
 
+        // Ctrl and an arrow key: a connected shape on that side
+        const side = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'left', ArrowRight: 'right' }[e.key];
+        if (side && mod && !e.shiftKey && !e.altKey && selectedNodes.size === 1 && getSelectionCount() === 1
+          && !shortcutsModal.classList.contains('open')) {
+          e.preventDefault();
+          if (!e.repeat) addNext([...selectedNodes][0], true, side);
+          return;
+        }
+
         // Arrow keys nudge selection
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && getSelectionCount() > 0) {
           e.preventDefault();
@@ -3782,25 +3792,32 @@
         return { node: newNode, edge: newEdge };
       }
 
-      // Tab: a matching empty shape to the right, ready to type in. Shift+Tab: the same, joined by an arrow.
-      function addNext(fromId, link) {
+      // Tab: a matching empty shape to the right, ready to type in.
+      // Shift+Tab, or Ctrl and an arrow key for any side: the same, joined by an arrow.
+      function addNext(fromId, link, dir = 'right') {
         const src = getNodeById(fromId);
         if (!src) return;
         const sb = getNodeBounds(src);
         const type = src.type === 'image' ? 'box' : src.type;
         const like = type === src.type && type !== 'text' ? { w: src.w, h: src.h, dashed: src.dashed } : {};
         const { w, h } = newNodeSize(type, like);
-        const at = { x: sb.x + sb.w + (link ? SPAWN_GAP : NEXT_GAP), y: type === 'text' && !link ? sb.y : sb.y + sb.h / 2 - h / 2 };
+        const gap = link ? SPAWN_GAP : NEXT_GAP;
+        const upright = dir === 'top' || dir === 'bottom';
+        const at = upright
+          ? { x: sb.x + sb.w / 2 - w / 2, y: dir === 'top' ? sb.y - gap - h : sb.y + sb.h + gap }
+          : { x: dir === 'left' ? sb.x - gap - w : sb.x + sb.w + gap, y: type === 'text' && !link ? sb.y : sb.y + sb.h / 2 - h / 2 };
 
-        // Taken? A row carries on to the right. Linked shapes stack downwards, so that no arrow runs through another shape.
-        const others = state.nodes.map(getNodeBounds);
+        // Taken? A row carries on to the right. Linked shapes line up side by side, so that no arrow runs through another shape.
+        // A frame around the shape is not in the way: the new one belongs inside it too.
+        const around = (b) => b.x <= sb.x && b.y <= sb.y && b.x + b.w >= sb.x + sb.w && b.y + b.h >= sb.y + sb.h;
+        const others = state.nodes.filter(n => n.id !== fromId).map(getNodeBounds).filter(b => !around(b));
         const inTheWay = (b) => at.x < b.x + b.w + 10 && at.x + w > b.x - 10 && at.y < b.y + b.h + 10 && at.y + h > b.y - 10;
         for (let b; (b = others.find(inTheWay));) {
-          if (link) at.y = b.y + b.h + NEXT_GAP;
+          if (link && !upright) at.y = b.y + b.h + NEXT_GAP;
           else at.x = b.x + b.w + NEXT_GAP;
         }
 
-        const { node } = spawnConnected(fromId, 'right', { ...like, at, link });
+        const { node } = spawnConnected(fromId, dir, { ...like, at, link });
         // Bring it into view, clear of the toolbars
         const a = worldToScreen(at.x, at.y);
         const z = worldToScreen(at.x + w, at.y + h);
