@@ -638,7 +638,9 @@
             <div><span>Nudge</span><i><kbd>← →</kbd></i></div>
             <div><span>Resize</span><i><kbd>Drag an edge</kbd></i></div>
             <div><span>Fit everything</span><i><kbd>⇧ 1</kbd></i></div>
-            <div><span>Format text</span><i><kbd>**bold**</kbd><kbd># -</kbd></i></div>
+            <div><span>Bold, italic</span><i><kbd>⌘ B</kbd><kbd>⌘ I</kbd></i></div>
+            <div><span>Code, link</span><i><kbd>⌘ E</kbd><kbd>⌘ K</kbd></i></div>
+            <div><span>Heading, bullet</span><i><kbd># -</kbd></i></div>
           </section>
           <section>
             <h4>Mouse</h4>
@@ -2391,8 +2393,75 @@
         autoSizeEditor();
         keepEditorVisible();
       });
+      // Ctrl+B, I, E and K. On a Mac only with Cmd, because Ctrl moves the cursor there.
+      const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+      const MARKS = { b: '**', i: '*', e: '`' };
+      function formatKey(e) {
+        if (!(isMac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey) return null;
+        const key = e.key.toLowerCase();
+        return MARKS[key] || (key === 'k' ? 'link' : null);
+      }
+
+      function formatEditor(mark) {
+        const { value, selectionStart: from, selectionEnd: to } = inlineEditor;
+        let next;
+        if (mark !== 'link') next = window.wbMarkdown?.toggle(value, from, to, mark);
+        else if (editing.kind === 'node' && getNodeById(editing.id)?.type === 'text') { // only free text has links
+          const picked = value.slice(from, to).trim();
+          const isUrl = /^https?:\/\/\S+$/.test(picked);
+          const [label, url] = isUrl ? ['text', picked] : [picked || 'text', 'https://'];
+          const start = from + (isUrl || !picked ? 1 : label.length + 3);
+          next = {
+            text: `${value.slice(0, from)}[${label}](${url})${value.slice(to)}`,
+            start,
+            end: start + (isUrl || !picked ? label : url).length,
+          };
+        }
+        if (!next) return;
+        if (next.text !== value) {
+          // Typed in rather than set, so that Ctrl+Z works
+          let a = 0;
+          while (a < value.length && value[a] === next.text[a]) a++;
+          let b = 0;
+          while (b < Math.min(value.length, next.text.length) - a && value.at(-1 - b) === next.text.at(-1 - b)) b++;
+          inlineEditor.setSelectionRange(a, value.length - b);
+          const text = next.text.slice(a, next.text.length - b);
+          if (!document.execCommand(text ? 'insertText' : 'delete', false, text)) {
+            inlineEditor.setRangeText(text);
+            inlineEditor.dispatchEvent(new Event('input'));
+          }
+        }
+        inlineEditor.setSelectionRange(next.start, next.end);
+      }
+
+      // The same for whole items
+      function formatSelection(mark) {
+        const items = [
+          ...state.nodes.filter(n => selectedNodes.has(n.id) && n.text).map(n => ({ kind: 'node', item: n, key: 'text' })),
+          ...state.edges.filter(e => selectedEdges.has(e.id) && e.label).map(e => ({ kind: 'edge', item: e, key: 'label' })),
+        ];
+        const toggled = (text) => window.wbMarkdown.toggle(text, 0, text.length, mark).text;
+        if (!window.wbMarkdown || !items.length) return;
+        pushHistory();
+        // Off only if every item has it already: then the marks go away and all texts get shorter
+        const plainer = items.filter(({ item, key }) => toggled(item[key]).length < item[key].length);
+        const change = plainer.length === items.length ? items : items.filter(i => !plainer.includes(i));
+        for (const { kind, item, key } of change) {
+          item[key] = toggled(item[key]);
+          growShape({ kind, id: item.id, growAnchor: 0.5, grown: { w: 0, h: 0 } }, item[key]);
+        }
+        render();
+        scheduleSave();
+      }
+
       inlineEditor.addEventListener('keydown', (e) => {
         if (e.isComposing) return;
+        const mark = editing && formatKey(e);
+        if (mark) {
+          e.preventDefault();
+          formatEditor(mark);
+          return;
+        }
         if (e.key === 'Tab' && editing && editing.kind === 'node' && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           const { id } = editing;
@@ -3545,6 +3614,12 @@
           selectAll();
           return;
         }
+        const mark = getSelectionCount() > 0 && formatKey(e);
+        if (mark) {
+          e.preventDefault();
+          if (mark !== 'link') formatSelection(mark);
+          return;
+        }
         if (mod && key === 'd') {
           e.preventDefault();
           duplicateSelection();
@@ -4622,7 +4697,7 @@
       }
       helpButtons.forEach(b => b.addEventListener('click', () => showHelp(b.dataset.help)));
       showHelp(coarsePointer.matches ? 'touch' : 'keys');
-      if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
+      if (!isMac) {
         document.querySelectorAll('#help-keys kbd').forEach(k => { k.textContent = k.textContent.replace('⌘', 'Ctrl'); });
       }
       document.getElementById('btn-help').addEventListener('click', () => {
