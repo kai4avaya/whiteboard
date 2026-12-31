@@ -512,14 +512,6 @@
       </svg>
       <span class="tool-key">T</span>
     </button>
-    <div class="w-px h-5 bg-slate-200 mx-0.5 shrink-0"></div>
-    <button id="btn-tool-lock" class="tool-btn" title="Keep tool active (Q)">
-      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-        <rect x="6" y="11" width="12" height="9" rx="2" />
-        <path stroke-linecap="round" d="M9 11V8a3 3 0 016 0v3" />
-      </svg>
-      <span class="tool-key">Q</span>
-    </button>
   </div>
 
   <!-- Bottom-Left: Selection helpers (touch) -->
@@ -633,7 +625,6 @@
             <div><span>Add one beside it</span><i><kbd>Tab</kbd></i></div>
             <div><span>Add one with an arrow</span><i><kbd>⌘ ← ↑ ↓ →</kbd></i></div>
             <div><span>Same, while typing</span><i><kbd>⇧ Tab</kbd></i></div>
-            <div><span>Keep tool active</span><i><kbd>Q</kbd></i></div>
           </section>
           <section>
             <h4>Edit</h4>
@@ -838,7 +829,6 @@
       const selectBar = document.getElementById('select-bar');
       const btnSelectAll = document.getElementById('btn-select-all');
       const btnSelectClear = document.getElementById('btn-select-clear');
-      const btnToolLock = document.getElementById('btn-tool-lock');
       const shortcutsModal = document.getElementById('shortcuts-modal');
 
       const floatingHeader = document.getElementById('floating-header');
@@ -886,7 +876,6 @@
       // Active tool & lock
       let activeTool = 'select'; // 'select' | 'hand' | 'box' | 'diamond' | 'ellipse' | 'arrow' | 'line' | 'text'
       let homeTool = 'select'; // on touch screens: the tool to return to after drawing something
-      let toolLocked = false;
       let spacePressed = false;
       let clipboard = null; // { nodes: [], edges: [] }
 
@@ -2868,7 +2857,7 @@
           // Active drawing tool: Text
           if (activeTool === 'text') {
             const node = addText(worldPt.x - 9, worldPt.y - 14, '');
-            if (!toolLocked) setTool(restTool());
+            setTool(restTool());
             startEditing('node', node.id);
             return;
           }
@@ -3308,7 +3297,7 @@
             if (type === 'diamond') created = addDiamond(x, y, '', { w, h });
             else if (type === 'ellipse') created = addEllipse(x, y, '', { w, h });
             else created = addBox(x, y, '', { w, h });
-            if (!toolLocked) setTool(restTool());
+            setTool(restTool());
             startEditing('node', created.id);
             return;
           }
@@ -3366,7 +3355,7 @@
             if (Math.hypot(pts.x2 - pts.x1, pts.y2 - pts.y1) > 16 || (previewEdge.fromId && previewEdge.toId)) {
               const edge = addEdgeInternal(previewEdge);
               setSingleSelection('edge', edge.id);
-              if (!toolLocked && (activeTool === 'arrow' || activeTool === 'line')) {
+              if (activeTool === 'arrow' || activeTool === 'line') {
                 setTool(restTool());
               }
             }
@@ -3612,11 +3601,6 @@
           e.preventDefault();
           if (e.shiftKey) redo();
           else undo();
-        } else if (key === 'q') {
-          e.preventDefault();
-          toolLocked = !toolLocked;
-          btnToolLock.classList.toggle('active', toolLocked);
-          showToast(toolLocked ? 'Tool locked' : 'Tool unlocked');
         } else if (e.key === '+' || e.key === '=') {
           e.preventDefault();
           zoomAroundCenter(1.18);
@@ -4627,12 +4611,6 @@
 
       toolDock.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
         btn.addEventListener('click', () => setTool(btn.dataset.tool));
-      });
-
-      btnToolLock.addEventListener('click', () => {
-        toolLocked = !toolLocked;
-        btnToolLock.classList.toggle('active', toolLocked);
-        showToast(toolLocked ? 'Tool locked' : 'Tool unlocked');
       });
 
       // Help starts with what fits this device; the switch shows the other
