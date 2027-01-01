@@ -169,8 +169,10 @@ export function toMermaid({ nodes, edges }) {
   items.filter(i => !i.parent).forEach(i => write(i, '  '));
   valid.forEach(({ edge, from, to }, n) => {
     const line = edge.dashed ? '-.-' : '---';
-    const arrow = edge.bidirectional ? (edge.dashed ? '<-.->' : '<-->') : edge.arrowEnd === false ? line : edge.dashed ? '-.->' : '-->';
-    out.push(`  ${from.id} ${arrow}${edge.label ? `|"${escape(plain(edge.label, false))}"|` : ''} ${to.id}`);
+    const backwards = edge.bidirectional && edge.arrowEnd === false; // its only head is at the start
+    const arrow = backwards ? (edge.dashed ? '-.->' : '-->') : edge.bidirectional ? (edge.dashed ? '<-.->' : '<-->') : edge.arrowEnd === false ? line : edge.dashed ? '-.->' : '-->';
+    const [a, b] = backwards ? [to, from] : [from, to];
+    out.push(`  ${a.id} ${arrow}${edge.label ? `|"${escape(plain(edge.label, false))}"|` : ''} ${b.id}`);
     if (edge.color.toUpperCase() !== DEFAULT) styles.push(`  linkStyle ${n} stroke:${edge.color}`);
   });
   return { code: `${[...out, ...styles].join('\n')}\n`, skipped: edges.length - valid.length };

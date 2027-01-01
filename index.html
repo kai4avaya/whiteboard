@@ -511,17 +511,15 @@
       </svg>
     </button>
 
-    <!-- Edge-only: End Arrowhead Toggle -->
-    <button id="btn-toggle-arrow-end" title="Toggle Arrowhead" class="hdr-btn">
+    <!-- Arrows: a head at either end, both or neither. They turn to up and down on an upright arrow -->
+    <button id="btn-arrow-left" class="hdr-btn">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h15m-5-4l5 4-5 4" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 12H5m5-4l-5 4 5 4" />
       </svg>
     </button>
-
-    <!-- Edge-only: Bidirectional Double Arrow Toggle -->
-    <button id="btn-toggle-bidir" title="Toggle Double Arrow" class="hdr-btn">
+    <button id="btn-arrow-right" class="hdr-btn">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h15m-5-4l5 4-5 4" />
       </svg>
     </button>
 
@@ -805,8 +803,7 @@
       const floatingHeader = document.getElementById('floating-header');
       const colorSwatches = document.getElementById('color-swatches');
       const btnToggleNodeType = document.getElementById('btn-toggle-node-type');
-      const btnToggleArrowEnd = document.getElementById('btn-toggle-arrow-end');
-      const btnToggleBidir = document.getElementById('btn-toggle-bidir');
+      const arrowButtons = ['btn-arrow-left', 'btn-arrow-right'].map(id => document.getElementById(id));
       const btnToggleBend = document.getElementById('btn-toggle-bend');
       const btnToggleDashed = document.getElementById('btn-toggle-dashed');
       const btnEdgeLabel = document.getElementById('btn-edge-label');
@@ -1411,6 +1408,15 @@
         return { axis: gap('x') >= gap('y') ? 'x' : 'y', t: 0.5, off: 0 };
       }
 
+      // Its two heads as seen on screen: left then right, or top then bottom when it is more upright.
+      // `bidirectional` is the head at the start, `arrowEnd` the one at the end
+      function arrowSides(edge, pts) {
+        const upright = Math.abs(pts.y2 - pts.y1) > Math.abs(pts.x2 - pts.x1);
+        const heads = [{ key: 'bidirectional', on: !!edge.bidirectional }, { key: 'arrowEnd', on: edge.arrowEnd !== false }];
+        if (upright ? pts.y2 < pts.y1 : pts.x2 < pts.x1) heads.reverse();
+        return { upright, heads };
+      }
+
       function arrowhead(x, y, angle, color) {
         const corner = (spread) => `${(x - 11 * Math.cos(angle + spread)).toFixed(2)},${(y - 11 * Math.sin(angle + spread)).toFixed(2)}`;
         return svgEl('polygon', { points: `${x.toFixed(2)},${y.toFixed(2)} ${corner(-0.46)} ${corner(0.46)}`, fill: color });
@@ -1884,14 +1890,12 @@
         };
 
         onPress(btnToggleNodeType, () => switchBoxText(editing ? [getNodeById(editing.id)] : state.nodes.filter(n => selectedNodes.has(n.id))));
-        onPress(btnToggleArrowEnd, () => {
+        arrowButtons.forEach((btn, i) => onPress(btn, () => {
           const edge = currentEdge();
-          if (edge) updateEdge(edge.id, { arrowEnd: edge.arrowEnd === false });
-        });
-        onPress(btnToggleBidir, () => {
-          const edge = currentEdge();
-          if (edge) updateEdge(edge.id, { bidirectional: !edge.bidirectional });
-        });
+          if (!edge) return;
+          const { key, on } = arrowSides(edge, resolveEdgeEndpoints(edge)).heads[i];
+          updateEdge(edge.id, { [key]: !on });
+        }));
         onPress(btnToggleBend, () => {
           const edges = editing ? [getEdgeById(editing.id)].filter(Boolean) : state.edges.filter(i => selectedEdges.has(i.id));
           if (!edges.length) return;
@@ -1966,8 +1970,7 @@
             btnToggleBend.style.display = 'none';
             btnToggleNodeType.style.display = (item.type === 'box' || item.type === 'text') ? 'inline-flex' : 'none';
             btnToggleNodeType.classList.toggle('active', item.type === 'box');
-            btnToggleArrowEnd.style.display = 'none';
-            btnToggleBidir.style.display = 'none';
+            arrowButtons.forEach(btn => { btn.style.display = 'none'; });
             btnEdgeLabel.style.display = 'none';
             btnToggleDashed.style.display = item.type !== 'text' && item.type !== 'image' ? 'inline-flex' : 'none';
             colorSwatches.hidden = item.type === 'image';
@@ -1983,10 +1986,14 @@
             btnToggleBend.style.display = 'inline-flex';
             btnToggleBend.classList.toggle('active', !!item.bend);
             btnToggleNodeType.style.display = 'none';
-            btnToggleArrowEnd.style.display = 'inline-flex';
-            btnToggleArrowEnd.classList.toggle('active', item.arrowEnd !== false);
-            btnToggleBidir.style.display = 'inline-flex';
-            btnToggleBidir.classList.toggle('active', !!item.bidirectional);
+            const { upright: vertical, heads } = arrowSides(item, pts);
+            arrowButtons.forEach((btn, i) => {
+              btn.style.display = 'inline-flex';
+              btn.classList.toggle('active', heads[i].on);
+              btn.firstElementChild.style.transform = vertical ? 'rotate(90deg)' : '';
+              btn.title = `Arrowhead ${(vertical ? ['at the top', 'at the bottom'] : ['on the left', 'on the right'])[i]}`;
+              btn.setAttribute('aria-label', btn.title);
+            });
             btnEdgeLabel.style.display = 'inline-flex';
             btnToggleDashed.style.display = 'inline-flex';
             btnToggleDashed.classList.toggle('active', !!item.dashed);
@@ -2009,8 +2016,7 @@
           headerW = 250 + (canSwitch ? 35 : 0) + (arrows.length ? 35 : 0);
           btnToggleNodeType.style.display = canSwitch ? 'inline-flex' : 'none';
           btnToggleNodeType.classList.toggle('active', canSwitch && nodes.every(n => n.type === 'box'));
-          btnToggleArrowEnd.style.display = 'none';
-          btnToggleBidir.style.display = 'none';
+          arrowButtons.forEach(btn => { btn.style.display = 'none'; });
           btnToggleDashed.style.display = 'none';
           btnEdgeLabel.style.display = 'none';
           btnDuplicateEl.style.display = 'inline-flex';

@@ -130,8 +130,10 @@ export class AgentBoard {
     }
     const end = (id, pt) => (this.maps.nodes.has(id) ? id : `(${Math.round(pt.x)},${Math.round(pt.y)})`);
     for (const e of edges) {
-      const arrow = e.bidirectional ? '<->' : e.arrowEnd ? '->' : '--';
-      out.set(e.id, `${e.id} ${end(e.fromId, e.fromPt)} ${arrow} ${end(e.toId, e.toPt)}${e.label ? ` ${JSON.stringify(e.label)}` : ''}${color(e)}${e.dashed ? ' dashed' : ''}${by(e)}`);
+      const arrow = e.bidirectional && e.arrowEnd ? '<->' : e.bidirectional || e.arrowEnd ? '->' : '--';
+      const ends = [end(e.fromId, e.fromPt), end(e.toId, e.toPt)];
+      if (e.bidirectional && !e.arrowEnd) ends.reverse(); // its only head is at the start
+      out.set(e.id, `${e.id} ${ends.join(` ${arrow} `)}${e.label ? ` ${JSON.stringify(e.label)}` : ''}${color(e)}${e.dashed ? ' dashed' : ''}${by(e)}`);
     }
     return { all: out, nodes: nodes.map(n => out.get(n.id)), edges: edges.map(e => out.get(e.id)) };
   }
