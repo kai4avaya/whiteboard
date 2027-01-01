@@ -73,38 +73,6 @@
       box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
     }
 
-    /* Above the color bar while open */
-    #top-right:has(#export-menu:not([hidden])) { z-index: 60; }
-    #btn-export[aria-expanded="true"] { background: #F1F5F9; color: #0F172A; }
-
-    #export-menu {
-      position: absolute;
-      top: calc(100% + 8px);
-      right: 0;
-      width: 232px;
-      padding: 6px;
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      background: #FFFFFF;
-      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
-    }
-
-    #top-right #export-menu button {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 500;
-      color: #1E293B;
-      cursor: pointer;
-    }
-
-    #top-right #export-menu button:hover,
-    #top-right #export-menu button:focus-visible { background: #F1F5F9; }
-
     /* Inline editor overlay */
     #inline-editor {
       position: fixed;
@@ -140,7 +108,6 @@
       border: 1px dashed rgba(30, 41, 59, 0.25);
     }
 
-    /* Floating color & action header */
     /* Letters keep their spacing at every zoom level, which also makes zooming faster */
     #wb-svg text {
       text-rendering: geometricPrecision;
@@ -365,7 +332,7 @@
     <p>This page is a live whiteboard app. The board itself is not in this page. If you were given a link to it, you can read the board and draw on it as follows.</p>
     <p>If you can run commands (Node.js 22 and git): <code>npx -y github:kai4avaya/whiteboard read '(the full link)'</code>, and <code>npx -y github:kai4avaya/whiteboard --help</code> explains editing.</p>
     <p>If you can only open web pages, request the share link itself, without the part after #: <code>https://whiteboard-link.kai-kleinbard.workers.dev/b/ID?t=1</code>. It works with plain GET and POST requests and explains itself. If your link starts differently, ask the person to press Share and send you the current one.</p>
-    <p>Otherwise, write your changes as JSON (format in llms.txt) in a code block. The person pastes it under Share, or clicks a link you make: the full board link followed by <code>&amp;edit=</code> and the percent-encoded JSON. To see the board, ask them to press Share, then "Copy invitation for an AI".</p>
+    <p>Otherwise, write your changes as JSON (format in llms.txt) in a code block. The person pastes it under Share, or clicks a link you make: the full board link followed by <code>&amp;edit=</code> and the percent-encoded JSON. To see the board, ask them to press Share, then "More options" and "Copy invitation for an AI".</p>
     <p>More: <a href="llms.txt">llms.txt</a></p>
   </section>
 
@@ -854,10 +821,8 @@
       const fileImportInput = document.getElementById('file-import-json');
       const toastEl = document.getElementById('toast');
 
-      // Offscreen canvas for accurate text measurement
       const coarsePointer = window.matchMedia('(pointer: coarse)');
-      const measureCanvas = document.createElement('canvas');
-      const measureCtx = measureCanvas.getContext('2d');
+      const measureCtx = document.createElement('canvas').getContext('2d'); // for measuring text
 
       // =========================================================================
       // 3. APPLICATION STATE
@@ -877,7 +842,6 @@
       let editing = null; // { kind: 'node' | 'edge', id: string }
       let hoveredNodeId = null;
 
-      // Active tool & lock
       let activeTool = 'select'; // 'select' | 'hand' | 'box' | 'diamond' | 'ellipse' | 'arrow' | 'line' | 'text'
       let homeTool = 'select'; // on touch screens: the tool to return to after drawing something
       let spacePressed = false;
@@ -906,15 +870,6 @@
       function getColorTint(hex) {
         const found = COLORS.find(c => c.hex.toLowerCase() === (hex || '').toLowerCase());
         return found ? found.tint : 'rgba(30, 41, 59, 0.04)';
-      }
-
-      function escapeXml(str) {
-        return String(str || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;');
       }
 
       function screenToWorld(sx, sy) {
@@ -1456,13 +1411,31 @@
         return { axis: gap('x') >= gap('y') ? 'x' : 'y', t: 0.5, off: 0 };
       }
 
-      // Explicit sharp vector arrowhead polygon points
-      function computeArrowheadPoints(tipX, tipY, angle, length = 11, spread = 0.46) {
-        const x1 = tipX - length * Math.cos(angle - spread);
-        const y1 = tipY - length * Math.sin(angle - spread);
-        const x2 = tipX - length * Math.cos(angle + spread);
-        const y2 = tipY - length * Math.sin(angle + spread);
-        return `${tipX.toFixed(2)},${tipY.toFixed(2)} ${x1.toFixed(2)},${y1.toFixed(2)} ${x2.toFixed(2)},${y2.toFixed(2)}`;
+      function arrowhead(x, y, angle, color) {
+        const corner = (spread) => `${(x - 11 * Math.cos(angle + spread)).toFixed(2)},${(y - 11 * Math.sin(angle + spread)).toFixed(2)}`;
+        return svgEl('polygon', { points: `${x.toFixed(2)},${y.toFixed(2)} ${corner(-0.46)} ${corner(0.46)}`, fill: color });
+      }
+      function arrowheads(edge, pts, color) {
+        if (pts.dist <= 6) return [];
+        return [
+          ...(edge.arrowEnd !== false ? [arrowhead(pts.x2, pts.y2, pts.angle, color)] : []),
+          ...(edge.bidirectional ? [arrowhead(pts.x1, pts.y1, pts.startAngle + Math.PI, color)] : []),
+        ];
+      }
+
+      function shapeOutline({ type, x, y, w, h }, attributes) {
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        if (type === 'diamond') return svgEl('polygon', { points: `${cx},${y} ${x + w},${cy} ${cx},${y + h} ${x},${cy}`, 'stroke-linejoin': 'round', ...attributes });
+        if (type === 'ellipse') return svgEl('ellipse', { cx, cy, rx: w / 2, ry: h / 2, ...attributes });
+        return svgEl('rect', { x, y, width: w, height: h, rx: 8, ...attributes });
+      }
+
+      // Behind an arrow's label
+      function labelPill(edge, { mx, my }, color) {
+        const m = layoutText(edge.label, 12);
+        const h = arrowLabelH(m);
+        return svgEl('rect', { x: mx - m.w / 2, y: my - h / 2, width: m.w, height: h, rx: 11, fill: '#FAFAFA', stroke: color, 'stroke-width': 1.2 });
       }
 
       function rectsIntersect(a, b) {
@@ -1485,29 +1458,19 @@
         return false;
       }
 
-      function getSelectionBounds() {
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const id of selectedNodes) {
-          const n = getNodeById(id);
-          if (!n) continue;
-          const b = getNodeBounds(n);
-          minX = Math.min(minX, b.x);
-          minY = Math.min(minY, b.y);
-          maxX = Math.max(maxX, b.x + b.w);
-          maxY = Math.max(maxY, b.y + b.h);
-        }
-        for (const id of selectedEdges) {
-          const e = getEdgeById(id);
-          if (!e) continue;
-          const pts = resolveEdgeEndpoints(e);
-          minX = Math.min(minX, pts.minX);
-          minY = Math.min(minY, pts.minY);
-          maxX = Math.max(maxX, pts.maxX);
-          maxY = Math.max(maxY, pts.maxY);
-        }
-        if (!isFinite(minX)) return null;
-        return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+      // The area that these items cover, or null
+      function boundsOf(nodes, edges = []) {
+        const areas = [
+          ...nodes.map(getNodeBounds),
+          ...edges.map(resolveEdgeEndpoints).map(p => ({ x: p.minX, y: p.minY, w: p.maxX - p.minX, h: p.maxY - p.minY })),
+        ];
+        if (!areas.length) return null;
+        const x = Math.min(...areas.map(a => a.x));
+        const y = Math.min(...areas.map(a => a.y));
+        return { x, y, w: Math.max(...areas.map(a => a.x + a.w)) - x, h: Math.max(...areas.map(a => a.y + a.h)) - y };
       }
+
+      const getSelectionBounds = () => boundsOf(state.nodes.filter(n => selectedNodes.has(n.id)), state.edges.filter(e => selectedEdges.has(e.id)));
 
       // Is this point on a shape's label, or in the middle area where its label goes?
       function isOnLabel(node, pt) {
@@ -1564,12 +1527,16 @@
         for (let i = state.nodes.length - 1; i >= 0; i--) {
           const n = state.nodes[i];
           if (n.type !== 'text') continue;
-          const b = getNodeBounds(n);
-          if (wx >= b.x - pad && wx <= b.x + b.w + pad && wy >= b.y - pad && wy <= b.y + b.h + pad) {
-            return n;
-          }
+          if (isWithin(getNodeBounds(n), wx, wy, pad)) return n;
         }
         return stackedShapes().reverse().find(n => isWithin(n, wx, wy, pad)) || null;
+      }
+
+      // Zoom so that this point of the board ends up at this place on the screen
+      function zoomTo(scale, worldPt, sx, sy) {
+        const rect = svg.getBoundingClientRect();
+        const next = Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale));
+        state.viewport = { scale: next, x: sx - rect.left - worldPt.x * next, y: sy - rect.top - worldPt.y * next };
       }
 
       // =========================================================================
@@ -1601,43 +1568,14 @@
 
         for (const p of points) {
           if (grips.some(g => Math.hypot(g.x - p.x, g.y - p.y) < 20)) continue; // that spot is for the arrow's end
-          const cg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-          cg.setAttribute('class', 'connector-group');
+          const cg = svgEl('g', { class: 'connector-group' });
           cg.style.cursor = 'crosshair';
-
-          // Generous 32px touch target
-          const hit = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          hit.setAttribute('cx', p.x);
-          hit.setAttribute('cy', p.y);
-          hit.setAttribute('r', '16');
-          hit.setAttribute('fill', 'transparent');
-          hit.dataset.action = 'connector';
-          hit.dataset.id = node.id;
-          hit.dataset.dir = p.dir;
-          cg.appendChild(hit);
-
-          // Visible circular connector dot
-          const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          dot.setAttribute('class', 'connector-dot');
-          dot.setAttribute('cx', p.x);
-          dot.setAttribute('cy', p.y);
-          dot.setAttribute('r', '5.5');
-          dot.setAttribute('fill', '#FFFFFF');
-          dot.setAttribute('stroke', '#2563EB');
-          dot.setAttribute('stroke-width', '1.6');
-          dot.style.pointerEvents = 'none';
-          cg.appendChild(dot);
-
-          // Subtle plus sign inside dot
-          const plus = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-          plus.setAttribute('class', 'connector-plus');
-          plus.setAttribute('d', `M ${p.x - 2.4} ${p.y} H ${p.x + 2.4} M ${p.x} ${p.y - 2.4} V ${p.y + 2.4}`);
-          plus.setAttribute('stroke', '#2563EB');
-          plus.setAttribute('stroke-width', '1.3');
-          plus.setAttribute('stroke-linecap', 'round');
-          plus.style.pointerEvents = 'none';
-          cg.appendChild(plus);
-
+          const hit = svgEl('circle', { cx: p.x, cy: p.y, r: 16, fill: 'transparent' }); // larger than it looks, for fingers
+          Object.assign(hit.dataset, { action: 'connector', id: node.id, dir: p.dir });
+          const dot = svgEl('circle', { class: 'connector-dot', cx: p.x, cy: p.y, r: 5.5, fill: '#FFFFFF', stroke: '#2563EB', 'stroke-width': 1.6 });
+          const plus = svgEl('path', { class: 'connector-plus', d: `M ${p.x - 2.4} ${p.y} H ${p.x + 2.4} M ${p.x} ${p.y - 2.4} V ${p.y + 2.4}`, stroke: '#2563EB', 'stroke-width': 1.3, 'stroke-linecap': 'round' });
+          dot.style.pointerEvents = plus.style.pointerEvents = 'none';
+          cg.append(hit, dot, plus);
           layerOverlay.appendChild(cg);
         }
       }
@@ -1714,7 +1652,7 @@
 
         // 1. Render Shapes (System Boxes, Diamonds, Ellipses)
         for (const node of stackedShapes()) {
-          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          const g = svgEl('g');
           g.dataset.kind = 'node';
           g.dataset.id = node.id;
           g.style.cursor = 'move';
@@ -1723,35 +1661,14 @@
           const isEditing = editing && editing.kind === 'node' && editing.id === node.id;
           const color = node.color || DEFAULT_COLOR;
 
-          let shapeEl;
-          if (node.type === 'image') {
-            g.appendChild(pictureEl(node));
-            shapeEl = svgEl('rect', { x: node.x, y: node.y, width: node.w, height: node.h, rx: 4 });
-          } else if (node.type === 'diamond') {
-            const cx = node.x + node.w / 2;
-            const cy = node.y + node.h / 2;
-            shapeEl = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-            shapeEl.setAttribute('points', `${cx},${node.y} ${node.x + node.w},${cy} ${cx},${node.y + node.h} ${node.x},${cy}`);
-            shapeEl.setAttribute('stroke-linejoin', 'round');
-          } else if (node.type === 'ellipse') {
-            shapeEl = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-            shapeEl.setAttribute('cx', node.x + node.w / 2);
-            shapeEl.setAttribute('cy', node.y + node.h / 2);
-            shapeEl.setAttribute('rx', node.w / 2);
-            shapeEl.setAttribute('ry', node.h / 2);
-          } else {
-            shapeEl = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            shapeEl.setAttribute('x', node.x);
-            shapeEl.setAttribute('y', node.y);
-            shapeEl.setAttribute('width', node.w);
-            shapeEl.setAttribute('height', node.h);
-            shapeEl.setAttribute('rx', '8');
-          }
-
           const picture = node.type === 'image';
-          shapeEl.setAttribute('fill', picture ? 'transparent' : getColorTint(color));
-          shapeEl.setAttribute('stroke', picture ? (isSelected ? '#2563EB' : 'none') : color);
-          shapeEl.setAttribute('stroke-width', isSelected ? '2.2' : '1.5');
+          if (picture) g.appendChild(pictureEl(node));
+          const shapeEl = shapeOutline(node, {
+            ...(picture && { rx: 4 }),
+            fill: picture ? 'transparent' : getColorTint(color),
+            stroke: picture ? (isSelected ? '#2563EB' : 'none') : color,
+            'stroke-width': isSelected ? 2.2 : 1.5,
+          });
           if (node.dashed) shapeEl.setAttribute('stroke-dasharray', '6 5');
           g.appendChild(shapeEl);
 
@@ -1766,7 +1683,7 @@
         for (const stored of state.edges) {
           // While an end is dragged, show where it would go
           const edge = gestureMode === 'move_end' && dragCtx.edge.id === stored.id ? dragCtx.edge : stored;
-          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          const g = svgEl('g');
           g.dataset.kind = 'edge';
           g.dataset.id = edge.id;
 
@@ -1774,9 +1691,6 @@
           const pts = resolveEdgeEndpoints(edge);
           const isSelected = selectedEdges.has(edge.id);
           const isEditing = editing && editing.kind === 'edge' && editing.id === edge.id;
-          const hasEndArrow = edge.arrowEnd !== false;
-
-          const { dist, angle } = pts;
 
           // Generous 28px transparent hit-test stroke
           const hitLine = lineThrough(pts.points, { stroke: 'transparent', 'stroke-width': 28 });
@@ -1795,47 +1709,17 @@
           line.style.pointerEvents = 'none';
           g.appendChild(line);
 
-          // End & Start arrowhead polygons
-          if (dist > 6) {
-            if (hasEndArrow) {
-              const headEnd = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-              headEnd.setAttribute('points', computeArrowheadPoints(pts.x2, pts.y2, angle));
-              headEnd.setAttribute('fill', color);
-              headEnd.style.pointerEvents = 'none';
-              g.appendChild(headEnd);
-            }
-
-            if (edge.bidirectional) {
-              const headStart = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-              headStart.setAttribute('points', computeArrowheadPoints(pts.x1, pts.y1, pts.startAngle + Math.PI));
-              headStart.setAttribute('fill', color);
-              headStart.style.pointerEvents = 'none';
-              g.appendChild(headStart);
-            }
+          for (const head of arrowheads(edge, pts, color)) {
+            head.style.pointerEvents = 'none';
+            g.appendChild(head);
           }
 
-          // Arrow label pill
           if (edge.label && !isEditing) {
-            const { mx, my } = pts;
-            const m = layoutText(edge.label, 12);
-            const pw = m.w;
-            const ph = arrowLabelH(m);
-
-            const pill = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            pill.setAttribute('x', mx - pw / 2);
-            pill.setAttribute('y', my - ph / 2);
-            pill.setAttribute('width', pw);
-            pill.setAttribute('height', ph);
-            pill.setAttribute('rx', '11');
-            pill.setAttribute('fill', '#FAFAFA');
-            pill.setAttribute('stroke', color);
-            pill.setAttribute('stroke-width', '1.2');
+            const pill = labelPill(edge, pts, color);
             pill.style.cursor = 'pointer';
-            g.appendChild(pill);
-
-            const txt = arrowLabel(edge, mx, my);
+            const txt = arrowLabel(edge, pts.mx, pts.my);
             txt.style.pointerEvents = 'none';
-            g.appendChild(txt);
+            g.append(pill, txt);
           }
 
           // Something to take hold of. The rest of the arrow can be dragged as well.
@@ -1855,7 +1739,7 @@
         // 3. Render Text Nodes
         for (const node of state.nodes) {
           if (node.type !== 'text') continue;
-          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          const g = svgEl('g');
           g.dataset.kind = 'node';
           g.dataset.id = node.id;
           g.style.cursor = 'move';
@@ -1865,18 +1749,12 @@
           const isEditing = editing && editing.kind === 'node' && editing.id === node.id;
           const b = getNodeBounds(node);
 
-          const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          bg.setAttribute('x', b.x);
-          bg.setAttribute('y', b.y);
-          bg.setAttribute('width', b.w);
-          bg.setAttribute('height', b.h);
-          bg.setAttribute('rx', '6');
           // While typing, the editor draws the only outline
-          bg.setAttribute('fill', isSelected && !isEditing ? getColorTint(color) : 'transparent');
-          bg.setAttribute('stroke', isSelected && !isEditing ? color : 'transparent');
-          bg.setAttribute('stroke-width', '1.2');
-          bg.setAttribute('stroke-dasharray', '4 3');
-          g.appendChild(bg);
+          const outlined = isSelected && !isEditing;
+          g.appendChild(svgEl('rect', {
+            x: b.x, y: b.y, width: b.w, height: b.h, rx: 6, 'stroke-width': 1.2, 'stroke-dasharray': '4 3',
+            fill: outlined ? getColorTint(color) : 'transparent', stroke: outlined ? color : 'transparent',
+          }));
 
           if (node.text && !isEditing) {
             g.appendChild(freeText(node));
@@ -1890,16 +1768,10 @@
           const gb = getSelectionBounds();
           if (gb) {
             const pad = 8;
-            const grpRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            grpRect.setAttribute('x', gb.x - pad);
-            grpRect.setAttribute('y', gb.y - pad);
-            grpRect.setAttribute('width', gb.w + pad * 2);
-            grpRect.setAttribute('height', gb.h + pad * 2);
-            grpRect.setAttribute('rx', '8');
-            grpRect.setAttribute('fill', 'rgba(37, 99, 235, 0.035)');
-            grpRect.setAttribute('stroke', '#2563EB');
-            grpRect.setAttribute('stroke-width', '1.4');
-            grpRect.setAttribute('stroke-dasharray', '5 4');
+            const grpRect = svgEl('rect', {
+              x: gb.x - pad, y: gb.y - pad, width: gb.w + pad * 2, height: gb.h + pad * 2, rx: 8,
+              fill: 'rgba(37, 99, 235, 0.035)', stroke: '#2563EB', 'stroke-width': 1.4, 'stroke-dasharray': '5 4',
+            });
             grpRect.dataset.action = 'group_box';
             grpRect.style.cursor = 'move';
             layerOverlay.appendChild(grpRect);
@@ -2000,35 +1872,27 @@
           colorSwatches.appendChild(btn);
         });
 
-        btnToggleNodeType.addEventListener('pointerdown', (e) => {
+        // On press, and without taking the focus, so that the text being edited stays open
+        const onPress = (btn, run) => btn.addEventListener('pointerdown', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          switchBoxText(editing ? [getNodeById(editing.id)] : state.nodes.filter(n => selectedNodes.has(n.id)));
+          run();
         });
-
-        btnToggleArrowEnd.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
+        const currentEdge = () => {
           const target = editing || getSingleSelection();
-          if (!target || target.kind !== 'edge') return;
-          const edge = getEdgeById(target.id);
-          if (!edge) return;
-          updateEdge(edge.id, { arrowEnd: edge.arrowEnd === false ? true : false });
-        });
+          return target && target.kind === 'edge' ? getEdgeById(target.id) : null;
+        };
 
-        btnToggleBidir.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const target = editing || getSingleSelection();
-          if (!target || target.kind !== 'edge') return;
-          const edge = getEdgeById(target.id);
-          if (!edge) return;
-          updateEdge(edge.id, { bidirectional: !edge.bidirectional });
+        onPress(btnToggleNodeType, () => switchBoxText(editing ? [getNodeById(editing.id)] : state.nodes.filter(n => selectedNodes.has(n.id))));
+        onPress(btnToggleArrowEnd, () => {
+          const edge = currentEdge();
+          if (edge) updateEdge(edge.id, { arrowEnd: edge.arrowEnd === false });
         });
-
-        btnToggleBend.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
+        onPress(btnToggleBidir, () => {
+          const edge = currentEdge();
+          if (edge) updateEdge(edge.id, { bidirectional: !edge.bidirectional });
+        });
+        onPress(btnToggleBend, () => {
           const edges = editing ? [getEdgeById(editing.id)].filter(Boolean) : state.edges.filter(i => selectedEdges.has(i.id));
           if (!edges.length) return;
           pushHistory();
@@ -2038,46 +1902,32 @@
           if (editing) placeEditor();
           scheduleSave();
         });
-
-        btnToggleDashed.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const target = editing || getSingleSelection();
-          if (!target) return;
-          if (target.kind === 'edge') {
-            const edge = getEdgeById(target.id);
-            if (edge) updateEdge(edge.id, { dashed: !edge.dashed });
-          } else {
-            const node = getNodeById(target.id);
-            if (node && node.type !== 'text') updateNode(node.id, { dashed: !node.dashed });
+        onPress(btnToggleDashed, () => {
+          const edge = currentEdge();
+          if (edge) {
+            updateEdge(edge.id, { dashed: !edge.dashed });
+            return;
           }
-        });
-
-        btnEdgeLabel.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
           const target = editing || getSingleSelection();
-          if (!target || target.kind !== 'edge') return;
-          startEditing('edge', target.id);
+          const node = target && getNodeById(target.id);
+          if (node && node.type !== 'text') updateNode(node.id, { dashed: !node.dashed });
         });
-
-        btnDuplicateEl.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
+        onPress(btnEdgeLabel, () => {
+          const edge = currentEdge();
+          if (edge) startEditing('edge', edge.id);
+        });
+        onPress(btnDuplicateEl, () => {
           finishEditing(true);
           duplicateSelection();
         });
-
-        btnDeleteEl.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (editing) {
-            const id = editing.id;
-            finishEditing(false);
-            removeItem(id);
-          } else {
+        onPress(btnDeleteEl, () => {
+          if (!editing) {
             deleteSelection();
+            return;
           }
+          const { id } = editing;
+          finishEditing(false);
+          removeItem(id);
         });
       }
 
@@ -2562,103 +2412,22 @@
       }
 
       function renderGesturePreview() {
-        if (marqueeRect) {
-          const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          r.setAttribute('x', marqueeRect.x);
-          r.setAttribute('y', marqueeRect.y);
-          r.setAttribute('width', marqueeRect.w);
-          r.setAttribute('height', marqueeRect.h);
-          r.setAttribute('rx', '3');
-          r.setAttribute('fill', 'rgba(37, 99, 235, 0.08)');
-          r.setAttribute('stroke', '#2563EB');
-          r.setAttribute('stroke-width', '1.5');
-          layerOverlay.appendChild(r);
+        const blue = { stroke: '#2563EB', 'stroke-width': 1.8 };
+        const dashed = { ...blue, 'stroke-dasharray': '5 4' };
+        if (marqueeRect) layerOverlay.appendChild(shapeOutline(marqueeRect, { ...blue, rx: 3, fill: 'rgba(37, 99, 235, 0.08)', 'stroke-width': 1.5 }));
+        for (const shape of [previewShape, previewBox]) {
+          if (shape) layerOverlay.appendChild(shapeOutline(shape, { ...dashed, fill: 'rgba(37, 99, 235, 0.06)' }));
         }
+        if (!previewEdge) return;
 
-        if (previewShape) {
-          let el;
-          if (previewShape.type === 'diamond') {
-            const cx = previewShape.x + previewShape.w / 2;
-            const cy = previewShape.y + previewShape.h / 2;
-            el = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-            el.setAttribute('points', `${cx},${previewShape.y} ${previewShape.x + previewShape.w},${cy} ${cx},${previewShape.y + previewShape.h} ${previewShape.x},${cy}`);
-          } else if (previewShape.type === 'ellipse') {
-            el = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-            el.setAttribute('cx', previewShape.x + previewShape.w / 2);
-            el.setAttribute('cy', previewShape.y + previewShape.h / 2);
-            el.setAttribute('rx', previewShape.w / 2);
-            el.setAttribute('ry', previewShape.h / 2);
-          } else {
-            el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-            el.setAttribute('x', previewShape.x);
-            el.setAttribute('y', previewShape.y);
-            el.setAttribute('width', previewShape.w);
-            el.setAttribute('height', previewShape.h);
-            el.setAttribute('rx', '8');
-          }
-          el.setAttribute('fill', 'rgba(37, 99, 235, 0.06)');
-          el.setAttribute('stroke', '#2563EB');
-          el.setAttribute('stroke-width', '1.8');
-          el.setAttribute('stroke-dasharray', '5 4');
-          layerOverlay.appendChild(el);
-        }
-
-        if (previewBox) {
-          const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          r.setAttribute('x', previewBox.x);
-          r.setAttribute('y', previewBox.y);
-          r.setAttribute('width', previewBox.w);
-          r.setAttribute('height', previewBox.h);
-          r.setAttribute('rx', '8');
-          r.setAttribute('fill', 'rgba(37, 99, 235, 0.06)');
-          r.setAttribute('stroke', '#2563EB');
-          r.setAttribute('stroke-width', '1.8');
-          r.setAttribute('stroke-dasharray', '5 4');
-          layerOverlay.appendChild(r);
-        }
-
-        if (previewEdge) {
-          const pts = resolveEdgeEndpoints(previewEdge);
-          const dx = pts.x2 - pts.x1;
-          const dy = pts.y2 - pts.y1;
-          const dist = Math.hypot(dx, dy);
-          const angle = Math.atan2(dy, dx);
-
-          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-          line.setAttribute('x1', pts.x1);
-          line.setAttribute('y1', pts.y1);
-          line.setAttribute('x2', pts.x2);
-          line.setAttribute('y2', pts.y2);
-          line.setAttribute('stroke', '#2563EB');
-          line.setAttribute('stroke-width', '2');
-          line.setAttribute('stroke-dasharray', '5 4');
-          layerOverlay.appendChild(line);
-
-          if (dist > 8 && previewEdge.arrowEnd !== false) {
-            const head = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-            head.setAttribute('points', computeArrowheadPoints(pts.x2, pts.y2, angle));
-            head.setAttribute('fill', '#2563EB');
-            layerOverlay.appendChild(head);
-          }
-
-          // Highlight snap target node if hovering over one
-          if (previewEdge.toId) {
-            const targetNode = getNodeById(previewEdge.toId);
-            if (targetNode) {
-              const tb = getNodeBounds(targetNode);
-              const snapRing = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-              snapRing.setAttribute('x', tb.x - 4);
-              snapRing.setAttribute('y', tb.y - 4);
-              snapRing.setAttribute('width', tb.w + 8);
-              snapRing.setAttribute('height', tb.h + 8);
-              snapRing.setAttribute('rx', '10');
-              snapRing.setAttribute('fill', 'none');
-              snapRing.setAttribute('stroke', '#2563EB');
-              snapRing.setAttribute('stroke-width', '2');
-              snapRing.setAttribute('stroke-dasharray', '4 3');
-              layerOverlay.appendChild(snapRing);
-            }
-          }
+        const pts = resolveEdgeEndpoints(previewEdge);
+        layerOverlay.appendChild(lineThrough(pts.points, { ...dashed, 'stroke-width': 2 }));
+        if (pts.dist > 8) layerOverlay.append(...arrowheads(previewEdge, pts, '#2563EB'));
+        // The item it would attach to
+        const target = getNodeById(previewEdge.toId);
+        if (target) {
+          const b = getNodeBounds(target);
+          layerOverlay.appendChild(svgEl('rect', { x: b.x - 4, y: b.y - 4, width: b.w + 8, height: b.h + 8, rx: 10, fill: 'none', stroke: '#2563EB', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
         }
       }
 
@@ -2767,16 +2536,9 @@
           top: document.getElementById('top-right').getBoundingClientRect().bottom,
           bottom: toolDock.getBoundingClientRect().top,
         };
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const n of state.nodes) {
-          const b = getNodeBounds(n);
-          minX = Math.min(minX, b.x);
-          minY = Math.min(minY, b.y);
-          maxX = Math.max(maxX, b.x + b.w);
-          maxY = Math.max(maxY, b.y + b.h);
-        }
-        const first = worldToScreen(minX, minY);
-        const last = worldToScreen(maxX, maxY);
+        const all = boundsOf(state.nodes);
+        const first = worldToScreen(all.x, all.y);
+        const last = worldToScreen(all.x + all.w, all.y + all.h);
         const zone = 44;
         // Only in the direction the finger has moved, so starting near an edge does not scroll
         const speed = (pos, start, low, high, contentLow, contentHigh) => {
@@ -3164,11 +2926,7 @@
           const pts = Array.from(activePointers.values());
           const currDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
           const midScreen = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-          const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, dragCtx.startScale * (currDist / dragCtx.startDist)));
-          const rect = svg.getBoundingClientRect();
-          state.viewport.scale = newScale;
-          state.viewport.x = (midScreen.x - rect.left) - dragCtx.anchorWorld.x * newScale;
-          state.viewport.y = (midScreen.y - rect.top) - dragCtx.anchorWorld.y * newScale;
+          zoomTo(dragCtx.startScale * (currDist / dragCtx.startDist), dragCtx.anchorWorld, midScreen.x, midScreen.y);
           updateViewportTransform();
           updateFloatingHeader();
           return;
@@ -3194,12 +2952,7 @@
             showHud('Zooming');
           }
           if (dragCtx.moved) {
-            const factor = Math.pow(2, -dy / 160);
-            const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, dragCtx.startScale * factor));
-            const rect = svg.getBoundingClientRect();
-            state.viewport.scale = newScale;
-            state.viewport.x = (dragCtx.anchorScreen.x - rect.left) - dragCtx.anchorWorld.x * newScale;
-            state.viewport.y = (dragCtx.anchorScreen.y - rect.top) - dragCtx.anchorWorld.y * newScale;
+            zoomTo(dragCtx.startScale * Math.pow(2, -dy / 160), anchorWorld, anchorScreen.x, anchorScreen.y);
             updateViewportTransform();
             updateFloatingHeader();
           }
@@ -3374,7 +3127,7 @@
         if (gestureMode === 'three_finger_box' && activePointers.size < 3) {
           showHud(null);
           if (previewBox) {
-            const created = addBox(previewBox.x, previewBox.y, '', { w: previewBox.w, h: previewBox.h });
+            const created = addShape('box', previewBox.x, previewBox.y, '', { w: previewBox.w, h: previewBox.h });
             previewBox = null;
             gestureMode = 'idle';
             startEditing('node', created.id);
@@ -3428,10 +3181,7 @@
             const h = (moved && shape && shape.h > 24) ? shape.h : (type === 'diamond' ? 104 : DEFAULT_BOX_H);
             const x = (moved && shape && shape.w > 24) ? shape.x : startWorld.x - w / 2;
             const y = (moved && shape && shape.h > 24) ? shape.y : startWorld.y - h / 2;
-            let created;
-            if (type === 'diamond') created = addDiamond(x, y, '', { w, h });
-            else if (type === 'ellipse') created = addEllipse(x, y, '', { w, h });
-            else created = addBox(x, y, '', { w, h });
+            const created = addShape(type, x, y, '', { w, h });
             setTool(restTool());
             startEditing('node', created.id);
             return;
@@ -3552,14 +3302,9 @@
       function onWheel(e) {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) {
-          const rect = svg.getBoundingClientRect();
-          const worldPt = screenToWorld(e.clientX, e.clientY);
           // Pinches come as many small steps, a mouse wheel as few large ones
           const factor = Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01);
-          const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, state.viewport.scale * factor));
-          state.viewport.scale = newScale;
-          state.viewport.x = (e.clientX - rect.left) - worldPt.x * newScale;
-          state.viewport.y = (e.clientY - rect.top) - worldPt.y * newScale;
+          zoomTo(state.viewport.scale * factor, screenToWorld(e.clientX, e.clientY), e.clientX, e.clientY);
         } else {
           state.viewport.x -= e.deltaX;
           state.viewport.y -= e.deltaY;
@@ -3584,50 +3329,25 @@
       function zoomAroundCenter(factor) {
         const cx = window.innerWidth / 2;
         const cy = window.innerHeight / 2;
-        const worldPt = screenToWorld(cx, cy);
-        const newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, state.viewport.scale * factor));
-        state.viewport.scale = newScale;
-        state.viewport.x = cx - worldPt.x * newScale;
-        state.viewport.y = cy - worldPt.y * newScale;
+        zoomTo(state.viewport.scale * factor, screenToWorld(cx, cy), cx, cy);
         updateViewportTransform();
         updateFloatingHeader();
         scheduleSave();
       }
 
       function fitOrResetView() {
-        if (state.nodes.length === 0 && state.edges.length === 0) {
+        const all = boundsOf(state.nodes, state.edges);
+        if (!all) {
           state.viewport = { x: 0, y: 0, scale: 1 };
-          updateViewportTransform();
-          updateFloatingHeader();
-          scheduleSave();
-          return;
+        } else {
+          const pad = 80;
+          const scale = Math.max(MIN_SCALE, Math.min(1.25, window.innerWidth / Math.max(120, all.w + pad * 2), window.innerHeight / Math.max(120, all.h + pad * 2)));
+          state.viewport = {
+            x: window.innerWidth / 2 - (all.x + all.w / 2) * scale,
+            y: window.innerHeight / 2 - (all.y + all.h / 2) * scale,
+            scale,
+          };
         }
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const n of state.nodes) {
-          const b = getNodeBounds(n);
-          minX = Math.min(minX, b.x);
-          minY = Math.min(minY, b.y);
-          maxX = Math.max(maxX, b.x + b.w);
-          maxY = Math.max(maxY, b.y + b.h);
-        }
-        for (const e of state.edges) {
-          const pts = resolveEdgeEndpoints(e);
-          minX = Math.min(minX, pts.minX);
-          minY = Math.min(minY, pts.minY);
-          maxX = Math.max(maxX, pts.maxX);
-          maxY = Math.max(maxY, pts.maxY);
-        }
-        const pad = 80;
-        const bw = Math.max(120, maxX - minX + pad * 2);
-        const bh = Math.max(120, maxY - minY + pad * 2);
-        const scale = Math.max(MIN_SCALE, Math.min(1.25, Math.min(window.innerWidth / bw, window.innerHeight / bh)));
-        const cx = (minX + maxX) / 2;
-        const cy = (minY + maxY) / 2;
-        state.viewport = {
-          x: window.innerWidth / 2 - cx * scale,
-          y: window.innerHeight / 2 - cy * scale,
-          scale,
-        };
         updateViewportTransform();
         updateFloatingHeader();
         scheduleSave();
@@ -3796,18 +3516,6 @@
         render();
         scheduleSave();
         return node;
-      }
-
-      function addBox(x, y, text = '', opts = {}) {
-        return addShape('box', x, y, text, opts);
-      }
-
-      function addDiamond(x, y, text = '', opts = {}) {
-        return addShape('diamond', x, y, text, opts);
-      }
-
-      function addEllipse(x, y, text = '', opts = {}) {
-        return addShape('ellipse', x, y, text, opts);
       }
 
       function addText(x, y, text = '', opts = {}) {
@@ -4265,11 +3973,7 @@
 
       function duplicateSelection() {
         if (getSelectionCount() === 0) return;
-        const nodes = state.nodes.filter(n => selectedNodes.has(n.id));
-        const edges = state.edges.filter(e =>
-          selectedEdges.has(e.id) || (e.fromId && e.toId && selectedNodes.has(e.fromId) && selectedNodes.has(e.toId))
-        );
-        pasteFromData({ nodes, edges }, 24);
+        pasteFromData(selectedItems(), 24);
       }
 
       // =========================================================================
@@ -4281,33 +3985,19 @@
       function exportSVG(selectedOnly = false) {
         const selected = selectedItems();
         const { nodes, edges } = selectedOnly && selected.nodes.length + selected.edges.length ? selected : state;
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const n of nodes) {
-          const b = getNodeBounds(n);
-          minX = Math.min(minX, b.x);
-          minY = Math.min(minY, b.y);
-          maxX = Math.max(maxX, b.x + b.w);
-          maxY = Math.max(maxY, b.y + b.h);
-        }
+        const area = boundsOf(nodes, edges) || { x: 0, y: 0, w: 1, h: 1 };
+        let { x: minX, y: minY } = area;
+        let maxX = minX + area.w;
+        let maxY = minY + area.h;
         for (const e of edges) {
-          const pts = resolveEdgeEndpoints(e);
-          minX = Math.min(minX, pts.minX);
-          minY = Math.min(minY, pts.minY);
-          maxX = Math.max(maxX, pts.maxX);
-          maxY = Math.max(maxY, pts.maxY);
-          if (e.label) {
-            const m = layoutText(e.label, 12);
-            const half = m.w / 2;
-            const halfH = arrowLabelH(m) / 2;
-            const { mx, my } = pts;
-            minX = Math.min(minX, mx - half);
-            maxX = Math.max(maxX, mx + half);
-            minY = Math.min(minY, my - halfH);
-            maxY = Math.max(maxY, my + halfH);
-          }
-        }
-        if (!isFinite(minX)) {
-          minX = 0; minY = 0; maxX = 1; maxY = 1;
+          if (!e.label) continue;
+          const { mx, my } = resolveEdgeEndpoints(e);
+          const m = layoutText(e.label, 12);
+          const halfH = arrowLabelH(m) / 2;
+          minX = Math.min(minX, mx - m.w / 2);
+          maxX = Math.max(maxX, mx + m.w / 2);
+          minY = Math.min(minY, my - halfH);
+          maxY = Math.max(maxY, my + halfH);
         }
         const pad = 8; // room for outlines and arrowheads
         const vx = Math.floor(minX - pad);
@@ -4316,61 +4006,26 @@
         const vh = Math.ceil(maxY - minY + pad * 2);
 
         // Only what was drawn: no background, grid or selection
-        let body = '';
-
-        // Shapes (Boxes, Diamonds, Ellipses)
+        const parts = [];
         for (const n of stackedShapes()) {
           if (!nodes.includes(n)) continue;
           if (n.type === 'image') {
-            if (isPicture(n.src)) body += toMarkup(svgEl('image', { x: n.x, y: n.y, width: n.w, height: n.h, preserveAspectRatio: 'none', href: n.src }));
+            if (isPicture(n.src)) parts.push(svgEl('image', { x: n.x, y: n.y, width: n.w, height: n.h, preserveAspectRatio: 'none', href: n.src }));
             continue;
           }
           const color = n.color || DEFAULT_COLOR;
-          const dash = n.dashed ? ` stroke-dasharray="6 5"` : '';
-          if (n.type === 'diamond') {
-            const cx = n.x + n.w / 2;
-            const cy = n.y + n.h / 2;
-            body += `<polygon points="${cx},${n.y} ${n.x + n.w},${cy} ${cx},${n.y + n.h} ${n.x},${cy}" fill="${getColorTint(color)}" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"${dash}/>`;
-          } else if (n.type === 'ellipse') {
-            body += `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" fill="${getColorTint(color)}" stroke="${color}" stroke-width="1.5"${dash}/>`;
-          } else {
-            body += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="${getColorTint(color)}" stroke="${color}" stroke-width="1.5"${dash}/>`;
-          }
-          if (n.text) {
-            body += toMarkup(shapeLabel(n, true));
-          }
+          parts.push(shapeOutline(n, { fill: getColorTint(color), stroke: color, 'stroke-width': 1.5, ...(n.dashed && { 'stroke-dasharray': '6 5' }) }));
+          if (n.text) parts.push(shapeLabel(n, true));
         }
-
-        // Edges with explicit vector <polygon> arrowheads
         for (const e of edges) {
           const color = e.color || DEFAULT_COLOR;
           const pts = resolveEdgeEndpoints(e);
-          const hasEndArrow = e.arrowEnd !== false;
-          const { dist, angle } = pts;
-          body += toMarkup(lineThrough(trimmedPoints(pts, e), { stroke: color, 'stroke-width': 1.8, 'stroke-linecap': 'round', ...(e.dashed && { 'stroke-dasharray': '6 5' }) }));
-          if (dist > 6) {
-            if (hasEndArrow) {
-              body += `<polygon points="${computeArrowheadPoints(pts.x2, pts.y2, angle)}" fill="${color}"/>`;
-            }
-            if (e.bidirectional) {
-              body += `<polygon points="${computeArrowheadPoints(pts.x1, pts.y1, pts.startAngle + Math.PI)}" fill="${color}"/>`;
-            }
-          }
-          if (e.label) {
-            const { mx, my } = pts;
-            const m = layoutText(e.label, 12);
-            const pw = m.w;
-            const ph = arrowLabelH(m);
-            body += `<rect x="${(mx - pw / 2).toFixed(2)}" y="${(my - ph / 2).toFixed(2)}" width="${pw}" height="${ph}" rx="11" fill="#FAFAFA" stroke="${color}" stroke-width="1.2"/>`;
-            body += toMarkup(arrowLabel(e, mx, my, true));
-          }
+          parts.push(lineThrough(trimmedPoints(pts, e), { stroke: color, 'stroke-width': 1.8, 'stroke-linecap': 'round', ...(e.dashed && { 'stroke-dasharray': '6 5' }) }));
+          parts.push(...arrowheads(e, pts, color));
+          if (e.label) parts.push(labelPill(e, pts, color), arrowLabel(e, pts.mx, pts.my, true));
         }
-
-        // Text Nodes
-        for (const n of nodes) {
-          if (n.type !== 'text' || !n.text) continue;
-          body += toMarkup(freeText(n, true));
-        }
+        for (const n of nodes) if (n.type === 'text' && n.text) parts.push(freeText(n, true));
+        const body = parts.map(toMarkup).join('');
 
         return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" width="${vw}" height="${vh}">${body}</svg>`;
       }
@@ -4572,31 +4227,7 @@
         }
       }
 
-      function createFreshBoard(name = 'Untitled System') {
-        finishEditing(true);
-        flushSave();
-        endSession();
-        state = {
-          id: generateId('board'),
-          name,
-          updatedAt: Date.now(),
-          viewport: { x: 0, y: 0, scale: 1 },
-          nodes: [],
-          edges: [],
-        };
-        clearSelection();
-        hoveredNodeId = null;
-        historyStack = [];
-        redoStack = [];
-        updateUndoBtn();
-        syncTitleUI();
-        render();
-        scheduleSave(true);
-        if (onBoardOpened) onBoardOpened();
-        return state;
-      }
-
-      function loadBoardObject(board) {
+      function openBoard(board) {
         finishEditing(true);
         flushSave();
         endSession();
@@ -4616,6 +4247,17 @@
         updateUndoBtn();
         syncTitleUI();
         render();
+      }
+
+      function createFreshBoard(name) {
+        openBoard({ name });
+        scheduleSave(true);
+        if (onBoardOpened) onBoardOpened();
+        return state;
+      }
+
+      function loadBoardObject(board) {
+        openBoard(board);
         localStorage.setItem(LAST_BOARD_KEY, state.id);
         if (onBoardOpened) onBoardOpened();
       }
@@ -4670,7 +4312,7 @@
             const remaining = await listBoardsFromDB();
             if (b.id === state.id) {
               if (remaining.length > 0) loadBoardObject(remaining[0]);
-              else createFreshBoard('Untitled System');
+              else createFreshBoard();
             }
             renderBoardsList();
             showToast('Board deleted');
@@ -4718,7 +4360,7 @@
       });
 
       document.getElementById('btn-new-board').addEventListener('click', () => {
-        createFreshBoard('Untitled System');
+        createFreshBoard();
         renderBoardsList();
         closeDrawer();
         showToast('Created new board');
@@ -4884,16 +4526,16 @@
       // 15. PUBLIC JAVASCRIPT API (window.wb)
       // =========================================================================
       window.wb = {
-        addBox: (x, y, text = '', opts = {}) => addBox(x, y, text, opts),
-        addDiamond: (x, y, text = '', opts = {}) => addDiamond(x, y, text, opts),
-        addEllipse: (x, y, text = '', opts = {}) => addEllipse(x, y, text, opts),
-        addText: (x, y, text = '', opts = {}) => addText(x, y, text, opts),
-        connect: (fromId, toId, opts = {}) => connect(fromId, toId, opts),
-        spawnConnected: (fromId, dir = 'right', opts = {}) => spawnConnected(fromId, dir, opts),
-        updateNode: (id, patch) => updateNode(id, patch),
-        updateEdge: (id, patch) => updateEdge(id, patch),
-        remove: (id) => removeItem(id),
-        setTool: (tool) => setTool(tool),
+        addBox: (...args) => addShape('box', ...args),
+        addDiamond: (...args) => addShape('diamond', ...args),
+        addEllipse: (...args) => addShape('ellipse', ...args),
+        addText,
+        connect,
+        spawnConnected,
+        updateNode,
+        updateEdge,
+        remove: removeItem,
+        setTool,
         select: (ids = []) => {
           clearSelection();
           ids.forEach(id => {
@@ -4902,13 +4544,13 @@
           });
           render();
         },
-        selectAll: () => selectAll(),
+        selectAll,
         clearSelection: () => { clearSelection(); render(); },
-        moveSelection: (dx, dy) => moveSelection(dx, dy),
-        duplicateSelection: () => duplicateSelection(),
-        undo: () => undo(),
-        redo: () => redo(),
-        fitView: () => fitOrResetView(),
+        moveSelection,
+        duplicateSelection,
+        undo,
+        redo,
+        fitView: fitOrResetView,
         clear: () => {
           pushHistory();
           state.nodes = [];
@@ -4923,29 +4565,14 @@
           if (!next || !Array.isArray(next.nodes) || !Array.isArray(next.edges)) {
             throw new Error('Invalid state: expected { nodes: [], edges: [] }');
           }
-          finishEditing(false);
-          flushSave();
-          endSession();
-          state = {
-            id: next.id || generateId('board'),
-            name: next.name || 'Imported System',
-            updatedAt: Date.now(),
-            viewport: next.viewport || { x: 0, y: 0, scale: 1 },
-            nodes: next.nodes,
-            edges: next.edges,
-          };
-          clearSelection();
-          historyStack = [];
-          redoStack = [];
-          updateUndoBtn();
-          syncTitleUI();
-          render();
+          const { id, name = 'Imported System', viewport, nodes, edges } = next;
+          openBoard({ id, name, viewport, nodes, edges });
           scheduleSave(true);
           if (onBoardOpened) onBoardOpened();
           return window.wb.getState();
         },
         exportSVG: () => exportSVG(),
-        exportJSON: () => exportJSON(),
+        exportJSON,
         exportMermaid: () => window.wbConvert.toMermaid(state).code,
         downloadSVG: () => {
           finishEditing(true);
@@ -4972,8 +4599,8 @@
         downloadJSON: () => {
           triggerDownload(`${safeSlug(state.name)}.json`, exportJSON(), 'application/json;charset=utf-8');
         },
-        newBoard: (name = 'Untitled System') => createFreshBoard(name),
-        listBoards: () => listBoardsFromDB(),
+        newBoard: createFreshBoard,
+        listBoards: listBoardsFromDB,
       };
 
       // =========================================================================

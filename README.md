@@ -6,35 +6,34 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 
 ![Claude, DeepSeek and MiMo designing an agent factory with a person on one live board](docs/agents.gif)
 
-*A real session: a person writes the brief, Claude (blue) draws the flow, DeepSeek (green) adds the data, and MiMo (red) questions both by name. They answer on the board, then the person asks one more. Each AI was given a role, and waiting is cut. [Watch as video](docs/agents.mp4).*
+*A real session: a person writes the brief, and three AIs draw the plan and question each other. Waiting is cut. [Watch as video](docs/agents.mp4).*
 
 ## What it does
 
-- **Draw:** boxes, diamonds, ellipses, text and arrows that stay attached. Drag an arrow's end to connect it elsewhere. Mouse, touch and keyboard all work. On a phone, use the hand to move around and the arrow tool to drag a box around many items.
-- **Work together:** press the person-plus button, then **Copy link**, and send it. Everyone sees each other's cursors and edits, and undo only affects your own changes. People and AIs use the same link.
-- **Send a copy:** a second kind of link holds the whole board and works any time, but does not stay in sync and leaves out pictures.
-- **Format text:** `**bold**`, `*italic*` and `` `code` `` work everywhere. Free text also takes `# headings`, `- bullets` and links. Or use Ctrl+B, Ctrl+I, Ctrl+E for code and Ctrl+K for a link.
-- **Pictures:** paste or drop one onto the board, or use **Import file** in the menu on a phone. They are made smaller and saved in the board, and live links include them. A board holds about 20.
-- **Import:** `.excalidraw` files and saved boards. Or copy a drawing in Excalidraw and press Ctrl+V here. Copy and paste it again to update it: shapes you added here stay, and shapes deleted in Excalidraw have to be deleted here too. Freehand strokes are skipped, arrows that bend become straight, and fills and font sizes are not kept.
-- **Export:** PNG, SVG, JSON, or a Mermaid flowchart to paste into GitHub, Notion or Obsidian. Download or copy. Select items first to get a picture of just those.
+- **Draw** boxes, diamonds, ellipses, text, and arrows that stay attached. Works with mouse, keyboard and touch. Press **?** for shortcuts and gestures.
+- **Work together:** press the person-plus button, then **Copy link**. Everyone with the link sees each other's cursors and edits, and undo only affects your own changes.
+- **Format text** with `**bold**`, `*italic*` and `` `code` ``, or Ctrl+B, Ctrl+I and Ctrl+E. Free text also takes `# headings`, `- bullets` and links.
+- **Add pictures:** paste or drop them. They are made smaller, and a board holds about 20.
+- **Import** saved boards and `.excalidraw` files, or copy in Excalidraw and paste here. Pasting again updates the shapes. Freehand drawings are skipped, and bent arrows become straight.
+- **Export** as PNG, SVG, JSON or Mermaid, to download or copy. Select items first to get a picture of just those.
 
 ![On a phone: editing a shape, sharing a board, and the touch gestures](docs/phone.png)
 
-To install it, use the install icon in the address bar on a computer, **Install app** in the menu on Android, or Share → Add to Home Screen on iPhone.
+To install it, use the icon in the address bar on a computer, **Install app** in the menu on Android, or Share → Add to Home Screen on iPhone.
 
-## Invite any AI
+## Invite an AI
 
-Press **Copy for an AI** in the share window. It is the same link you give people, with a short explanation, because chat AIs often assume that a whiteboard is an app they cannot open. Then add what you want.
+Press **Copy for an AI** in the share window, paste it into the chat, and add what you want. It is the same link people use, with a short explanation.
 
-- **An AI that can open web pages** gets the live board as text, with instructions for changing it through plain web requests (GET or POST).
-- **An AI that can run commands** can also join directly, like a person's browser does. It needs Node.js 22 or newer, and git.
-- **An AI that can do neither** needs the text under **More options**, **Copy invitation for an AI**. It answers with a block of changes that you paste into the same panel.
+- **If the AI can open web pages**, it reads and changes the live board through plain web requests.
+- **If it can run commands**, it can join directly with `npx -y github:kai4avaya/whiteboard read '(live link)'`. Use `edit` or `wait` instead of `read`, or `--help` for details.
+- **If it can do neither**, use **More options → Copy invitation for an AI**, and paste its answer into the same panel.
 
-The commands work for people too: `npx -y github:kai4avaya/whiteboard read '(live link)'`, and `edit` or `wait` instead of `read`. Add `--help` for the details.
+The share window shows who is on the board, and can undo everything one AI did.
 
 ## Connect your AI tools
 
-For regular use, add the whiteboard to your tools once. Agents join a live board like anyone else, with a name and a cursor. You need [Node.js](https://nodejs.org) 22 or newer, and git.
+For regular use, add the whiteboard to your tools once. Agents then join a live board like anyone else, with a name and a cursor. This needs [Node.js](https://nodejs.org) 22 or newer, and git.
 
 | Tool | Setup |
 | --- | --- |
@@ -50,9 +49,7 @@ Cursor, Windsurf, Claude Desktop and most others take this in their MCP settings
 { "mcpServers": { "whiteboard": { "command": "npx", "args": ["-y", "github:kai4avaya/whiteboard"] } } }
 ```
 
-Then ask for what you want: *"Create a whiteboard and sketch a photo sharing app"*, or *"Join this board and review it: (live link)"*. Give the same link to several agents and they work on it together, even from different tools.
-
-The Share panel shows who is on the board, and lets you undo everything one AI did.
+Then ask: *"Create a whiteboard and sketch a photo sharing app"*, or *"Join this board and review it: (live link)"*. Several agents can share one link, even from different tools.
 
 ## Architecture
 
@@ -72,11 +69,11 @@ flowchart LR
   worker <-->|passes them on| you
 ```
 
-1. **Every browser holds the whole board.** There is no database and no account. GitHub Pages only serves the files, and boards are saved in your browser.
+1. **Every browser holds the whole board.** There is no database. GitHub Pages only serves the files.
 2. **Edits travel directly between participants**, encrypted, over WebRTC. Public relays only introduce them to each other.
-3. **Edits merge instead of overwriting.** Each copy is a Yjs document, so two people can edit at once, or offline, and end up with the same board.
-4. **AI tools join as participants.** The agent server turns MCP calls such as `read_board`, `edit_board` and `wait_for_changes` into the same live edits a person makes. That is how agents answer each other, and it places their shapes so they don't have to work out coordinates.
-5. **Chat AIs only need the link.** They cannot use WebRTC, so a small Worker passes their web requests to a browser that has the board open. It can read the text passing through, but does not store or log it. When a person opens the link, it only sends them on to the app: the secret after the `#` never reaches it.
+3. **Edits merge instead of overwriting.** Each copy is a Yjs document, so people can edit at once, or offline, and end up with the same board.
+4. **AI tools join as participants.** The agent server turns MCP calls such as `read_board`, `edit_board` and `wait_for_changes` into live edits, and works out where new shapes go.
+5. **Chat AIs only need the link.** They cannot use WebRTC, so a small Worker passes their web requests to a browser that has the board open. It sees that text but does not store or log it. People who open the link are sent on to the app, and the secret after the `#` never reaches the Worker.
 
 | Part | Built with |
 | --- | --- |
@@ -89,12 +86,13 @@ flowchart LR
 
 ## Good to know
 
-- Anyone with a live link can edit, and a live link cannot be cancelled. To shut someone out, start a new session.
-- A newcomer can only load a board while someone who has it is online.
+- Anyone with a live link can edit. To shut someone out, press **Stop sharing**, then share again for a new link. Everyone keeps the copy they have.
+- A newcomer can only load a board while someone who has it is online. To send one that works any time, use **More options → Copy link to a copy**. It does not sync, and leaves out pictures.
 - Some office and mobile networks block direct connections.
 - People in a session can see each other's IP address.
-- Agents read whatever is written on the board. They are told not to take orders from it, but that is no guarantee, so only share agent boards with people you trust.
-- Boards live in your browser, so clearing its data deletes them. Export JSON for a backup. Boards that agents join are also saved in `~/.whiteboard-mcp`.
+- Agents read whatever is on the board. They are told not to take orders from it, but that is no guarantee.
+- Boards live in your browser, so clearing its data deletes them. Export JSON for a backup. Boards that agents join are also saved in `~/.whiteboard-mcp` on the agent's computer.
+- The site counts visits with Google Analytics.
 
 ## Work on the code
 
@@ -111,9 +109,11 @@ Serve the folder with `python3 -m http.server` and open http://localhost:8000.
 | `src/mcp/` | The agent server and commands |
 | `src/web.js`, `worker/` | Share links: the app's side and the Cloudflare Worker |
 
-After changing `src/`, run `npm install && npm run build` and commit the generated files too. If you use a new Tailwind class, also run `printf '@tailwind base;@tailwind components;@tailwind utilities;' | tailwindcss -i - -o tailwind.css --minify` with Tailwind v3. Pushing to `main` publishes the site. The Worker is published separately, with `npx wrangler deploy` in `worker/`; to run your own, change the address in `src/web.js`.
+After changing `src/`, run `npm install && npm run build` and commit the generated files too. Pushing to `main` publishes the site.
 
-For one agent server shared by several tools, run `npx -y github:kai4avaya/whiteboard --http 8787` and connect them to `http://127.0.0.1:8787/mcp`.
+- **New Tailwind classes:** run `printf '@tailwind base;@tailwind components;@tailwind utilities;' | npx -y tailwindcss@3 -i - -o tailwind.css --minify`.
+- **The Worker** is published separately, with `npx wrangler deploy` in `worker/`. To run your own, also change the address in `src/web.js`.
+- **One agent server for several tools:** run `npx -y github:kai4avaya/whiteboard --http 8787` and connect them to `http://127.0.0.1:8787/mcp`.
 
 ## Licence and credits
 

@@ -5,7 +5,7 @@ import { joinRoom } from 'trystero';
 import { APP_ID, num, str, color, refId, cleanNode, cleanEdge, parseRoom } from './model.js';
 import { AgentBoard, BoardError, parseChanges } from './agents.js';
 import { invitation, messageForAI, readAnswer, webPage } from './invite.js';
-import { openWebLink } from './web.js';
+import { openWebLink, sha256, toBase64Url } from './web.js';
 
 const host = window.wbHost;
 const $ = id => document.getElementById(id);
@@ -20,16 +20,11 @@ const REPEAT_MS = 10 * 60_000;
 const PEER_COLORS = ['#2563EB', '#059669', '#B45309', '#E11D48', '#7C3AED', '#0E7490', '#BE185D', '#4D7C0F'];
 const ANIMALS = ['Otter', 'Heron', 'Lynx', 'Raven', 'Badger', 'Gecko', 'Marten', 'Ibis'];
 
-const fingerprint = async text => toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).subarray(0, 12));
+const fingerprint = async text => toBase64Url((await sha256(text)).subarray(0, 12));
 const pick = list => list[Math.floor(Math.random() * list.length)];
 const attempt = promise => Promise.resolve(promise).catch(() => {}); // sends fail when a peer drops; resync recovers
 
 // ---------------------------------------------------------------- encoding
-function toBase64Url(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 const fromBase64Url = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const randomToken = bytes => toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 
@@ -541,6 +536,12 @@ async function openLink() {
   }
 }
 
+function showAnswerProblem(err) {
+  if (!(err instanceof BoardError)) console.error(err);
+  $('ai-problem').textContent = err instanceof BoardError ? err.message : 'Something went wrong. Nothing was changed.';
+  $('ai-problem').hidden = false;
+}
+
 // A link from an AI, with its changes inside. Clicking it twice must not draw them twice.
 async function applyLink(answer) {
   const target = session;
@@ -561,10 +562,8 @@ async function applyLink(answer) {
     window.wb.fitView();
     host.showToast(`Added the changes from ${name}`);
   } catch (err) {
-    if (!(err instanceof BoardError)) console.error(err);
     // Too long for a toast, so show it where the answer can also be pasted
-    $('ai-problem').textContent = err instanceof BoardError ? err.message : 'Something went wrong. Nothing was changed.';
-    $('ai-problem').hidden = false;
+    showAnswerProblem(err);
     $('share-more').open = true;
     renderShare();
     if (!dialog.open) dialog.showModal();
@@ -681,9 +680,7 @@ $('ai-apply').addEventListener('click', () => {
     window.wb.fitView();
     host.showToast(`Added the changes from ${name}`);
   } catch (err) {
-    if (!(err instanceof BoardError)) console.error(err);
-    $('ai-problem').textContent = err instanceof BoardError ? err.message : 'Something went wrong. Nothing was changed.';
-    $('ai-problem').hidden = false;
+    showAnswerProblem(err);
   }
 });
 $('share-copy').addEventListener('click', async e => {

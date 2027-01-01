@@ -50,7 +50,7 @@
 @media (max-width: 639px) {
   .desktop-only { display: none !important; }
   #btn-open-drawer { max-width: calc(100vw - 184px); }
-  /* All nine tools fit without scrolling */
+  /* All the tools fit without scrolling */
   #tool-dock { width: calc(100vw - 16px); max-width: 460px; }
   .tool-btn { flex: 1 1 0; min-width: 0; width: auto; height: 44px; }
 }
@@ -68,7 +68,6 @@
 .share-secondary { background: #fff; color: #334155; border: 1px solid #CBD5E1; }
 .share-input { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid #CBD5E1; border-radius: 10px; font-size: 16px; color: #0F172A; background: #fff; }
 #mermaid-code { padding: 10px 12px; font-size: 12px; line-height: 1.5; resize: vertical; user-select: text; }
-#share-link { font-size: 12px; text-overflow: ellipsis; }
 #share-people li { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 #share-people i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 #share-people button { margin-left: auto; min-height: 32px; padding: 0 10px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 12px; white-space: nowrap; cursor: pointer; }
@@ -109,9 +108,13 @@
 #help-keys[hidden], #help-touch[hidden] { display: none; }
 
 /* Export menu: press a row to download, the icon at its end to copy */
-#export-menu { width: 200px; }
+#top-right:has(#export-menu:not([hidden])) { z-index: 60; } /* above the color bar */
+#btn-export[aria-expanded="true"] { background: #F1F5F9; color: #0F172A; }
+#export-menu { position: absolute; top: calc(100% + 8px); right: 0; width: 200px; padding: 6px; border: 1px solid var(--border); border-radius: 16px; background: #fff; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12); }
+#top-right #export-menu button { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: 10px; font-size: 13px; font-weight: 500; color: #1E293B; cursor: pointer; }
+#top-right #export-menu button:hover, #top-right #export-menu button:focus-visible { background: #F1F5F9; }
 .export-row { display: flex; gap: 2px; }
-#top-right #export-menu .export-row button:first-child { flex: 1; width: auto; gap: 10px; }
+#top-right #export-menu .export-row button:first-child { flex: 1; gap: 10px; }
 #top-right #export-menu .export-row button:last-child { flex: none; width: 40px; padding: 0; justify-content: center; }
 .menu-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: #64748B; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #export-menu button:hover .menu-icon { stroke: #0F172A; }

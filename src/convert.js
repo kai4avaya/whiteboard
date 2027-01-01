@@ -48,7 +48,7 @@ export function fromExcalidraw(data, onBoard = () => false) {
     } else if (SHAPES[e.type]) {
       nodes.push({
         id: e.id, type: SHAPES[e.type], x: e.x, y: e.y, w: e.width, h: e.height, color: color(e.strokeColor),
-        text: labels.get(e.id) || (e.type === 'image' ? 'Image' : e.link && e.type !== SHAPES[e.type] && !['rectangle', 'diamond', 'ellipse'].includes(e.type) ? e.link : ''),
+        text: labels.get(e.id) || (e.type === 'image' ? 'Image' : e.link && /^(embeddable|iframe)$/.test(e.type) ? e.link : ''),
         dashed: dashed(e) || e.type === 'image',
       });
     } else if ((e.type === 'arrow' || e.type === 'line') && Array.isArray(e.points) && e.points.length > 1) {

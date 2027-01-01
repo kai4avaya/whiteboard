@@ -3,13 +3,17 @@
 const SERVICE = 'https://whiteboard-link.kai-kleinbard.workers.dev';
 const PING_MS = 40_000;
 
-const sha = async text => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-const base64Url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const sha256 = async text => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+export function toBase64Url(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 
 /** Everyone on a board gets the same address. It is one-way, so the service cannot work out the key. */
 export async function webAddress({ room, key }) {
-  const token = base64Url(await sha(`web:${room}.${key}`));
-  return { token, url: `${SERVICE}/b/${base64Url((await sha(token)).subarray(0, 16))}` };
+  const token = toBase64Url(await sha256(`web:${room}.${key}`));
+  return { token, url: `${SERVICE}/b/${toBase64Url((await sha256(token)).subarray(0, 16))}` };
 }
 
 /** `answer(kind, changes)` returns { ok, text }, or null to leave the request to others. `changed` is called when `url` or `failed` change. */

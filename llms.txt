@@ -23,7 +23,7 @@ Request the link without the part after `#`. If you were sent on to the app inst
 
 ## If you can do neither
 
-Ask the person to press Share, then "More ways to share" and "Copy invitation for an AI", which includes the board as text.
+Ask the person to press Share, then "More options" and "Copy invitation for an AI", which includes the board as text.
 
 Answer with the JSON below in a code block, and the person pastes it into the Share panel. For a small change you can give them a link to click instead: `LINK&edit=PERCENT-ENCODED-JSON`. Encode parentheses too. The changes appear for everyone on the board.
 
