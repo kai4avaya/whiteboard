@@ -4658,6 +4658,7 @@
           delBtn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>';
           delBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
+            if (!confirm(`Delete "${b.name || 'Untitled System'}"? This can't be undone.`)) return;
             if (b.id === state.id) {
               // Nothing may save this board again once it is deleted
               finishEditing(false);
