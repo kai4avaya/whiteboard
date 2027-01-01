@@ -3307,6 +3307,7 @@
         if (gestureMode === 'move_end' && dragCtx) {
           if (!dragCtx.moved && Math.hypot(e.clientX - dragCtx.startX, e.clientY - dragCtx.startY) < 6) return;
           dragCtx.moved = true;
+          lastTap.targetKey = null; // grabbing it again right away is not a double-click
           const { edge, end } = dragCtx;
           const worldPt = screenToWorld(e.clientX, e.clientY);
           const target = arrowTarget(worldPt.x, worldPt.y, 16, end === 'to' ? edge.fromId : edge.toId);
