@@ -980,8 +980,13 @@
         gestureHud.classList.add('show');
       }
 
+      // The tab shows the board's name. The visit counter would send that along, so give it a fixed title
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+      window.gtag('set', { page_title: 'Whiteboard' });
+
       function syncTitleUI() {
-        boardTitleLabel.textContent = state.name || 'Untitled System';
+        boardTitleLabel.textContent = document.title = state.name || 'Untitled System';
         if (document.activeElement !== inputBoardTitle) {
           inputBoardTitle.value = state.name || '';
         }
@@ -4361,7 +4366,7 @@
 
       inputBoardTitle.addEventListener('input', () => {
         state.name = inputBoardTitle.value.trim() || 'Untitled System';
-        boardTitleLabel.textContent = state.name;
+        syncTitleUI();
         scheduleSave();
       });
 
