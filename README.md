@@ -10,7 +10,7 @@ A whiteboard for system diagrams that you can draw on alone, with other people, 
 
 ## What it does
 
-- **Draw:** boxes, diamonds, ellipses, text and arrows that stay attached. Mouse, touch and keyboard all work. On a phone, use the hand to move around and the arrow tool to drag a box around many items.
+- **Draw:** boxes, diamonds, ellipses, text and arrows that stay attached. Drag an arrow's end to connect it elsewhere. Mouse, touch and keyboard all work. On a phone, use the hand to move around and the arrow tool to drag a box around many items.
 - **Work together:** press the person-plus button, then **Copy link**, and send it. Everyone sees each other's cursors and edits, and undo only affects your own changes. People and AIs use the same link.
 - **Send a copy:** a second kind of link holds the whole board and works any time, but does not stay in sync and leaves out pictures.
 - **Format text:** `**bold**`, `*italic*` and `` `code` `` work everywhere. Free text also takes `# headings`, `- bullets` and links. Or use Ctrl+B, Ctrl+I, Ctrl+E for code and Ctrl+K for a link.

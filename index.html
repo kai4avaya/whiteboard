@@ -647,6 +647,7 @@
             <div><span>Type text</span><i><kbd>Double-click</kbd></i></div>
             <div><span>Add linked shape</span><i><kbd>Click +</kbd></i></div>
             <div><span>Connect, bend</span><i><kbd>Drag +</kbd><kbd>Drag arrow</kbd></i></div>
+            <div><span>Reconnect an arrow</span><i><kbd>Drag its end</kbd></i></div>
           </section>
           <section>
             <h4>View</h4>
@@ -664,6 +665,7 @@
           <div><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="12" width="18" height="16" rx="3" /><circle class="tip" cx="14" cy="20" r="3" /><path d="M27 20h8m-3-3 3 3-3 3" /></svg><p><b>Drag selected</b>Move it</p></div>
           <div><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="10" cy="20" r="6" /><path d="M10 17v6m-3-3h6" /><rect x="22" y="13" width="14" height="14" rx="3" /></svg><p><b>Tap +</b>Add a linked shape</p></div>
           <div><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="10" cy="20" r="6" /><path d="M10 17v6m-3-3h6M19 20h9m-3-3 3 3-3 3" /><circle class="tip" cx="34" cy="20" r="3" /></svg><p><b>Drag +</b>Connect</p></div>
+          <div><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 28L26 14" /><circle class="tip" cx="29" cy="12" r="3.5" /><path d="M29 20v13m-3-3 3 3 3-3" /></svg><p><b>Drag an arrow's end</b>Reconnect it</p></div>
           <div><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="6" y="6" width="28" height="28" rx="4" /><circle class="tip" cx="13" cy="23" r="3" /><circle class="tip" cx="20" cy="17" r="3" /><circle class="tip" cx="27" cy="23" r="3" /></svg><p><b>Three fingers</b>Draw a box</p></div>
           <div><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="9" width="26" height="22" rx="3" /><circle cx="15" cy="17" r="2.5" /><path d="M8 28l8-7 5 4 5-6 7 7" /></svg><p><b>Menu, Import file</b>Add pictures</p></div>
         </div>
@@ -1587,7 +1589,7 @@
         if (collab) collab.viewportChanged();
       }
 
-      function renderConnectorsForNode(node) {
+      function renderConnectorsForNode(node, grips) {
         const b = getNodeBounds(node);
         const offset = 15;
         const points = [
@@ -1598,6 +1600,7 @@
         ];
 
         for (const p of points) {
+          if (grips.some(g => Math.hypot(g.x - p.x, g.y - p.y) < 20)) continue; // that spot is for the arrow's end
           const cg = document.createElementNS('http://www.w3.org/2000/svg', 'g');
           cg.setAttribute('class', 'connector-group');
           cg.style.cursor = 'crosshair';
@@ -1636,6 +1639,36 @@
           cg.appendChild(plus);
 
           layerOverlay.appendChild(cg);
+        }
+      }
+
+      // The ends of the selected arrow. Drag one to connect it somewhere else.
+      function arrowGrips(single) {
+        const moving = gestureMode === 'move_end';
+        if (!single || single.kind !== 'edge' || editing || (gestureMode !== 'idle' && !moving) || !/^(select|hand)$/.test(activeTool)) return [];
+        const edge = moving ? dragCtx.edge : getEdgeById(single.id);
+        if (!edge) return [];
+        const { x1, y1, x2, y2 } = resolveEdgeEndpoints(edge);
+        return [{ end: 'from', x: x1, y: y1, edge }, { end: 'to', x: x2, y: y2, edge }];
+      }
+
+      function renderArrowGrips(grips) {
+        for (const { end, x, y, edge } of grips) {
+          const hit = svgEl('circle', { cx: x, cy: y, r: coarsePointer.matches ? 18 : 10, fill: 'transparent' });
+          hit.dataset.action = 'move_end';
+          hit.dataset.id = edge.id;
+          hit.dataset.end = end;
+          hit.style.cursor = 'grab';
+          const dot = svgEl('circle', { cx: x, cy: y, r: 5, fill: '#FFFFFF', stroke: '#2563EB', 'stroke-width': 1.8 });
+          dot.style.pointerEvents = 'none';
+          layerOverlay.append(hit, dot);
+        }
+        const target = gestureMode === 'move_end' && getNodeById(dragCtx.edge[`${dragCtx.end}Id`]);
+        if (target && dragCtx.moved) {
+          const b = getNodeBounds(target);
+          const outline = svgEl('rect', { x: b.x - 4, y: b.y - 4, width: b.w + 8, height: b.h + 8, rx: 10, fill: 'none', stroke: '#2563EB', 'stroke-width': 1.5 });
+          outline.style.pointerEvents = 'none';
+          layerOverlay.appendChild(outline);
         }
       }
 
@@ -1730,7 +1763,9 @@
         }
 
         // 2. Render Edges (Arrows & Lines) with Explicit Vector Arrowheads
-        for (const edge of state.edges) {
+        for (const stored of state.edges) {
+          // While an end is dragged, show where it would go
+          const edge = gestureMode === 'move_end' && dragCtx.edge.id === stored.id ? dragCtx.edge : stored;
           const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
           g.dataset.kind = 'edge';
           g.dataset.id = edge.id;
@@ -1872,6 +1907,7 @@
         }
 
         // 5. Render 4-Way Little Connector Handles on Single Selected or Hovered Node
+        const ends = arrowGrips(singleSel);
         const connectorNodeIds = new Set();
         if (singleSel && singleSel.kind === 'node' && (!editing || editing.id !== singleSel.id)) {
           connectorNodeIds.add(singleSel.id);
@@ -1881,10 +1917,11 @@
         }
         connectorNodeIds.forEach(nid => {
           const n = getNodeById(nid);
-          if (n) renderConnectorsForNode(n);
+          if (n) renderConnectorsForNode(n, ends);
         });
         const sized = singleSel && singleSel.kind === 'node' && getNodeById(singleSel.id);
         if (sized && sized.type !== 'text') renderResizeHandles(sized);
+        renderArrowGrips(ends);
 
         for (const [id, { el }] of pictureEls) if (!el.isConnected) pictureEls.delete(id);
 
@@ -2051,7 +2088,7 @@
         // Out of the way while something is dragged. On touch screens also while a drawing tool is
         // active, since it could cover the shape to start from.
         const dragging = gestureMode === 'draw_arrow' || gestureMode === 'two_finger_arrow' || gestureMode === 'draw_shape' ||
-          (dragCtx && ((gestureMode === 'connector_drag' && dragCtx.moved) || (/^(drag_selection|resize_node|bend_edge)$/.test(gestureMode) && dragCtx.pushed)));
+          (dragCtx && ((/^(connector_drag|move_end)$/.test(gestureMode) && dragCtx.moved) || (/^(drag_selection|resize_node|bend_edge)$/.test(gestureMode) && dragCtx.pushed)));
         const drawing = coarsePointer.matches && !editing && !/^(select|hand)$/.test(activeTool);
 
         if ((!single && count === 0) || dragging || drawing || (gestureMode === 'marquee' && coarsePointer.matches)) {
@@ -2493,7 +2530,7 @@
       // =========================================================================
       const activePointers = new Map();
       let gestureMode = 'idle';
-      // Modes: 'idle' | 'pan' | 'double_tap_zoom' | 'pinch_zoom' | 'drag_selection' | 'resize_node' | 'bend_edge' | 'connector_drag' | 'draw_arrow' | 'draw_shape' | 'marquee' | 'two_finger_arrow' | 'three_finger_box'
+      // Modes: 'idle' | 'pan' | 'double_tap_zoom' | 'pinch_zoom' | 'drag_selection' | 'resize_node' | 'bend_edge' | 'move_end' | 'connector_drag' | 'draw_arrow' | 'draw_shape' | 'marquee' | 'two_finger_arrow' | 'three_finger_box'
       let lastTap = { time: 0, x: 0, y: 0, targetKey: null };
 
       let dragCtx = null;
@@ -2887,6 +2924,22 @@
             return;
           }
 
+          // An end of the selected arrow. A double-click there still edits the label.
+          if (action === 'move_end') {
+            const { id, end } = target.dataset;
+            const edge = getEdgeById(id);
+            if (!edge) return;
+            if (isDoubleTap && lastTap.targetKey === `edge:${id}`) {
+              lastTap = { time: 0, x: 0, y: 0, targetKey: null };
+              startEditing('edge', id);
+              return;
+            }
+            lastTap = { time: now, x: e.clientX, y: e.clientY, targetKey: `edge:${id}` };
+            gestureMode = 'move_end';
+            dragCtx = { edge: { ...edge }, end, startX: e.clientX, startY: e.clientY, moved: false };
+            return;
+          }
+
           // Resize Handle. While drawing, a side is still a place to start an arrow from.
           if (action === 'resize' && (target.dataset.dir.length === 2 || activeTool === 'select' || (activeTool === 'hand' && e.pointerType !== 'mouse'))) {
             const node = getNodeById(target.dataset.id);
@@ -3251,6 +3304,18 @@
           return;
         }
 
+        if (gestureMode === 'move_end' && dragCtx) {
+          if (!dragCtx.moved && Math.hypot(e.clientX - dragCtx.startX, e.clientY - dragCtx.startY) < 6) return;
+          dragCtx.moved = true;
+          const { edge, end } = dragCtx;
+          const worldPt = screenToWorld(e.clientX, e.clientY);
+          const target = arrowTarget(worldPt.x, worldPt.y, 16, end === 'to' ? edge.fromId : edge.toId);
+          edge[`${end}Id`] = target ? target.id : null;
+          edge[`${end}Pt`] = worldPt;
+          render();
+          return;
+        }
+
         // Pull an arrow sideways or up and down: the part along the other direction goes where the pointer is
         if (gestureMode === 'bend_edge' && dragCtx) {
           const edge = getEdgeById(dragCtx.id);
@@ -3429,6 +3494,20 @@
               }
             }
             previewEdge = null;
+          } else if (gestureMode === 'move_end' && dragCtx && dragCtx.moved && e.type === 'pointerup') {
+            const { edge: moved, end } = dragCtx;
+            const edge = getEdgeById(moved.id);
+            const id = moved[`${end}Id`];
+            const pt = moved[`${end}Pt`];
+            const other = getNodeById(end === 'to' ? moved.fromId : moved.toId);
+            // Dropped on the shape at its other end, or right beside it: leave the arrow as it was
+            const nowhere = !id && ((other && isWithin(getNodeBounds(other), pt.x, pt.y)) || resolveEdgeEndpoints(moved).dist <= 16);
+            if (edge && !nowhere && (!id || edge[`${end}Id`] !== id)) {
+              pushHistory();
+              edge[`${end}Id`] = id;
+              edge[`${end}Pt`] = { x: pt.x, y: pt.y };
+              scheduleSave();
+            }
           } else if (gestureMode === 'bend_edge' && dragCtx && dragCtx.pushed) {
             // Pulled back into line: a plain arrow again
             const edge = getEdgeById(dragCtx.id);
