@@ -36,7 +36,7 @@ export function cleanNode(id, n) {
   return out;
 }
 
-const bend = b => (b && (b.axis === 'x' || b.axis === 'y') && num(b.t) && num(b.off) ? { axis: b.axis, t: b.t, off: b.off } : null);
+const bend = b => (b && (b.axis === 'x' || b.axis === 'y') && num(b.t) && num(b.off) ? { axis: b.axis, t: b.t, off: b.off, ...(num(b.pos) && { pos: b.pos }) } : null);
 
 export function cleanEdge(id, e) {
   if (!e) return null;

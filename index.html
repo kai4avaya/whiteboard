@@ -92,7 +92,6 @@
 
     #inline-editor.mode-edge {
       background: #FAFAFA; /* hides the arrow behind the text */
-      text-align: center;
       padding: 0;
       border-radius: 9999px;
     }
@@ -1194,8 +1193,10 @@
         return drawText(layout, { x: node.x + node.w / 2, y, color: node.color || DEFAULT_COLOR, size: LABEL_SIZE, centred: true, forExport });
       };
       const arrowLabelH = (layout) => layout.textH + 5.8; // 22 for one line
-      const arrowLabel = (edge, mx, my, forExport) =>
-        drawText(layoutText(edge.label, 12), { x: mx, y: my + 0.9 - layoutText(edge.label, 12).textH / 2, color: edge.color || DEFAULT_COLOR, size: 12, centred: true, forExport });
+      const arrowLabel = (edge, mx, my, forExport) => {
+        const m = layoutText(edge.label, 12);
+        return drawText(m, { x: mx - m.w / 2 + 9, y: my + 0.9 - m.textH / 2, color: edge.color || DEFAULT_COLOR, size: 12, forExport });
+      };
       const freeText = (node, forExport) =>
         drawText(layoutText(node.text, 15, true), { x: node.x + 9, y: node.y + 6, color: node.color || DEFAULT_COLOR, size: 15, forExport });
 
@@ -1288,6 +1289,7 @@
       // An arrow with a `bend` runs at right angles: along to the line where `axis` is `at`, along that line, and on to the
       // other end. So one number gives a Z, an L (the line runs through a shape) or a U (it lies beyond both).
       // It is kept as t (0 one end, 1 the other) plus a distance beyond that end, so it follows the shapes.
+      // `pos` is where the label sits along that line: 0 to 1, or halfway if there is none.
       const BEND_ROOM = 18;
       const bendEnd = (id, pt) => {
         const node = id && getNodeById(id);
@@ -1339,7 +1341,8 @@
           const core = end.type === 'diamond' ? 0.5 : end.type === 'ellipse' ? 0.7 : 1; // the part of its bounds that it surely fills
           return ['x', 'y'].every(k => Math.max(u[k], v[k]) > end[k] - end.half[k] * core + 1 && Math.min(u[k], v[k]) < end[k] + end.half[k] * core - 1);
         }));
-        return points.length > 1 && !blocked ? { points, mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 } : null;
+        const pos = Math.max(0, Math.min(1, edge.bend.pos ?? 0.5));
+        return points.length > 1 && !blocked ? { points, mx: p.x + (q.x - p.x) * pos, my: p.y + (q.y - p.y) * pos, along: [p[cross], q[cross]] } : null;
       }
 
       // The whole line: its points, its ends, where its label goes, and the angle at which it leaves and arrives
@@ -1404,6 +1407,21 @@
         if (near !== undefined) at = near;
         const t = Math.abs(to - from) < 1 ? 0 : Math.max(0, Math.min(1, (at - from) / (to - from)));
         return { axis, t: Math.round(t * 1e4) / 1e4, off: Math.round((at - from - t * (to - from)) * 100) / 100 };
+      }
+
+      // The bend that puts the label at this point, or as near as the arrow can go. Keeps to `axis` unless the other way is clearly nearer
+      function bendThrough(edge, axis, pt) {
+        const [same, other] = [axis, axis === 'x' ? 'y' : 'x'].map((k) => {
+          const bend = bendAt(edge, k, pt[k]);
+          const bent = bentPoints({ ...edge, bend });
+          if (!bent) return { bend, miss: Infinity };
+          const [from, to] = bent.along;
+          const pos = Math.abs(to - from) < 1 ? 0.5 : Math.max(0, Math.min(1, (pt[k === 'x' ? 'y' : 'x'] - from) / (to - from)));
+          bend.pos = Math.round(pos * 1e4) / 1e4;
+          const { mx, my } = bentPoints({ ...edge, bend });
+          return { bend, miss: Math.hypot(mx - pt.x, my - pt.y) };
+        });
+        return other.miss + 12 / state.viewport.scale < same.miss ? other.bend : same.bend;
       }
 
       // Halfway, across the wider gap
@@ -1728,6 +1746,7 @@
           if (edge.label && !isEditing) {
             const pill = labelPill(edge, pts, color);
             pill.style.cursor = 'pointer';
+            pill.dataset.action = 'pull';
             const txt = arrowLabel(edge, pts.mx, pts.my);
             txt.style.pointerEvents = 'none';
             g.append(pill, txt);
@@ -2092,7 +2111,7 @@
           const m = layoutText(inlineEditor.value || inlineEditor.placeholder, 12);
           inlineEditor.style.width = `${m.w * scale + 2}px`;
           inlineEditor.style.height = `${arrowLabelH(m) * scale}px`;
-          inlineEditor.style.padding = `${2.9 * scale}px 0`;
+          inlineEditor.style.padding = `${2.9 * scale}px 0 0 ${9 * scale + 1}px`;
           inlineEditor.style.borderRadius = `${11 * scale}px`;
           return;
         }
@@ -2467,6 +2486,13 @@
       // Select draws a selection box, from anywhere, and Hand pans.
       const TAP_SLOP = 8;
 
+      // Taken by its label, an arrow goes wherever the label is pulled. This is the way from the pointer to the label's middle
+      function labelGrip(e, edge, worldPt) {
+        if (!edge || e.target.dataset.action !== 'pull') return null;
+        const { mx, my } = resolveEdgeEndpoints(edge);
+        return { x: mx - worldPt.x, y: my - worldPt.y };
+      }
+
       function beginTouch(e, worldPt, hitKind, hitId, onGroup, onBend) {
         const edge = hitKind === 'edge' ? getEdgeById(hitId) : null;
         const selected = hitKind === 'node' ? selectedNodes.has(hitId) : selectedEdges.has(hitId);
@@ -2475,7 +2501,7 @@
 
         if (onBend || (edge && selected && !movable)) {
           gestureMode = 'bend_edge';
-          dragCtx = { ...start, id: hitId, pushed: false };
+          dragCtx = { ...start, id: hitId, pull: labelGrip(e, edge, worldPt), pushed: false };
         } else if (onGroup || (hitId && selected && movable)) {
           beginSelectionDrag(worldPt);
           Object.assign(dragCtx, start);
@@ -2817,7 +2843,7 @@
               beginSelectionDrag(worldPt);
             } else {
               gestureMode = 'bend_edge';
-              dragCtx = { id: hitId, startX: e.clientX, startY: e.clientY, pushed: false };
+              dragCtx = { id: hitId, startX: e.clientX, startY: e.clientY, pull: labelGrip(e, getEdgeById(hitId), worldPt), pushed: false };
             }
             render();
             return;
@@ -3092,8 +3118,17 @@
             pushHistory();
             dragCtx.pushed = true;
           }
+          const worldPt = screenToWorld(e.clientX, e.clientY);
+          const { pull } = dragCtx;
+          if (pull) {
+            edge.bend = bendThrough(edge, dragCtx.axis || edge.bend?.axis || (dx > dy ? 'x' : 'y'), { x: worldPt.x + pull.x, y: worldPt.y + pull.y });
+            dragCtx.axis = edge.bend.axis;
+            render();
+            return;
+          }
           if (!dragCtx.axis || (dragCtx.axis === 'x' ? dy > dx * 1.5 : dx > dy * 1.5)) dragCtx.axis = dx > dy ? 'x' : 'y';
-          edge.bend = bendAt(edge, dragCtx.axis, screenToWorld(e.clientX, e.clientY)[dragCtx.axis]);
+          const pos = edge.bend?.axis === dragCtx.axis ? edge.bend.pos : undefined;
+          edge.bend = { ...bendAt(edge, dragCtx.axis, worldPt[dragCtx.axis]), ...(pos !== undefined && { pos }) };
           render();
           return;
         }
@@ -3273,7 +3308,12 @@
           } else if (gestureMode === 'bend_edge' && dragCtx && dragCtx.pushed) {
             // Pulled back into line: a plain arrow again
             const edge = getEdgeById(dragCtx.id);
-            if (edge && resolveEdgeEndpoints(edge).points.length === 2) edge.bend = null;
+            if (edge && resolveEdgeEndpoints(edge).points.length === 2) {
+              // unless its label was moved along it
+              const now = resolveEdgeEndpoints(edge);
+              const plain = resolveEdgeEndpoints({ ...edge, bend: null });
+              if (!dragCtx.pull || Math.hypot(now.mx - plain.mx, now.my - plain.my) < 9 / state.viewport.scale) edge.bend = null;
+            }
             scheduleSave();
           } else if ((gestureMode === 'drag_selection' || gestureMode === 'resize_node') && dragCtx && dragCtx.pushed) {
             scheduleSave();
